@@ -174,6 +174,33 @@ class Language:
         
         return best_phoneme
     
+    def _find_suboptimal_phoneme_for_substitution(self) -> Optional[str]:
+        """Find phoneme that contributes least to inventory dispersion for substitution"""
+        if len(self.phoneme_inventory) <= 3:
+            return None
+        
+        # Don't substitute if it would leave too few vowels
+        vowels_in_inv = [p for p in self.phoneme_inventory if is_syllabic(p)]
+        
+        worst_phoneme = None
+        worst_dispersion = float('inf')
+        
+        for candidate in self.phoneme_inventory:
+            # Preserve vowel minimum
+            if is_syllabic(candidate) and len(vowels_in_inv) <= 3:
+                continue
+            
+            # Test what happens if we remove this phoneme
+            test_inventory = self.phoneme_inventory - {candidate}
+            dispersion = self._calculate_inventory_dispersion(test_inventory)
+            
+            # Find phoneme whose removal most hurts dispersion (least optimal)
+            if dispersion < worst_dispersion:
+                worst_dispersion = dispersion
+                worst_phoneme = candidate
+        
+        return worst_phoneme
+    
     def _drift_phonemes(self):
         """Apply phonological drift with bias toward maximal distinctiveness"""
         # Chance to add phonemes (bias toward better dispersion)
