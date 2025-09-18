@@ -17,14 +17,13 @@ class CONFIG:
     CANVAS_H = 900
 
     # Language evolution
-    STARTER_WORDS = [["k", "i", "t"], ["m", "a", "n"],
-                     ["w", "a", "t", "e", "r"]]
+    STARTER_WORDS = [["k", "i", "t"]]
 
     # Probabilities
-    P_MUTATE = 0.004
-    P_SPREAD = 0.18  # Increased from 0.12 for faster spread
-    P_BORROW = 0.08
-    P_LANGUAGE_SPLIT = 0.001
+    P_MUTATE = 0.05
+    P_SPREAD = 0.24  # Increased from 0.12 for faster spread
+    P_BORROW = 0.12
+    P_LANGUAGE_SPLIT = 0.01
     P_LONG_DISTANCE_SPREAD = 0.002  # New: probability of long-distance spread
     P_PRESTIGE_DRIFT = 0.15  # Probability of prestige change per tick
 
@@ -51,12 +50,12 @@ class CONFIG:
 
     # Language contiguity parameters
     CONTIGUITY_STRICT = True  # Enforce strict contiguity for languages
-    CONTIGUITY_ENFORCE_INTERVAL = 1  # Check contiguity every N ticks
+    CONTIGUITY_ENFORCE_INTERVAL = 100  # Check contiguity every N ticks
 
     # Phonological inventory drift parameters
-    P_PHONEME_ADD = 0.2  # Probability of adding phonemes to inventory
-    P_PHONEME_REMOVE = 0.2  # Probability of removing phonemes from inventory
-    P_PHONEME_SUBSTITUTE = 0.3  # Probability of substituting phonemes in inventory
+    P_PHONEME_ADD = 0.3  # Probability of adding phonemes to inventory
+    P_PHONEME_REMOVE = 0.3  # Probability of removing phonemes from inventory
+    P_PHONEME_SUBSTITUTE = 0.5  # Probability of substituting phonemes in inventory
     MIN_PHONEME_INVENTORY_SIZE = 12  # Minimum inventory size before allowing removal
     MIN_VOWEL_COUNT = 3  # Minimum number of vowels to maintain
 
@@ -105,7 +104,7 @@ class CONFIG:
     PHONEME_DISTANCE_SCALING = 1.0  # Scaling factor for phonological distances
 
     # Initial language generation parameters
-    MIN_INITIAL_VOWELS = 5  # Minimum vowels in initial phoneme inventory
+    MIN_INITIAL_VOWELS = 3  # Minimum vowels in initial phoneme inventory
     INITIAL_INVENTORY_SIZE_RANGE = (15, 25)  # Range for initial inventory size
     CONSTRAINT_PROFILE_WEIGHTS = [0.5, 0.3, 0.2
                                   ]  # Weights for constraint profile selection

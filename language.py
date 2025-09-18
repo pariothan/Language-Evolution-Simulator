@@ -49,8 +49,6 @@ class Language:
             # Deep copy constraints to avoid sharing references
             import copy
             self.phonotactic_constraints = copy.deepcopy(parent.phonotactic_constraints)
-            self._drift_phonemes()
-            self._drift_constraints()
         
         # Initialize phonological generator
         self.phonological_generator = PhonologicalGenerator(
@@ -63,6 +61,11 @@ class Language:
         
         # Precompute phonological weights
         self._update_phonological_weights()
+        
+        # Apply inheritance drift after weights are computed
+        if parent is not None:
+            self._drift_phonemes()
+            self._drift_constraints()
         
         # Lexicon
         self.lexicon: Dict[str, Word] = {}
