@@ -80,6 +80,9 @@ class Language:
         self.parent_id = parent.id if parent else None
         self.children: List[int] = []
         
+        # Prestige tracking
+        self.prestige_history: List[float] = [self.prestige]
+        
     def _select_initial_phonemes(self) -> Set[str]:
         """Select initial phoneme inventory using maximum dispersion"""
         vowels = [p for p in INVENTORY if is_syllabic(p)]
@@ -314,6 +317,36 @@ class Language:
                 name = f"Lang{self.id}"
         
         return name
+    
+    def _drift_prestige(self, speaker_count: int = 1):
+        """Apply gradual prestige drift over time"""
+        from config import CONFIG
+        
+        # Base drift - random walk with slight bias toward middle
+        base_drift = random.uniform(-CONFIG.PRESTIGE_DRIFT_MAGNITUDE, CONFIG.PRESTIGE_DRIFT_MAGNITUDE)
+        
+        # Bias toward middle (0.5) to prevent extreme values
+        middle_bias = (CONFIG.PRESTIGE_DRIFT_BIAS - self.prestige) * 0.01
+        
+        # Success factor - languages with more speakers tend to gain prestige
+        success_factor = 0.0
+        if speaker_count > 1:
+            # Logarithmic bonus for successful languages
+            success_factor = min(0.002, 0.0005 * math.log(speaker_count))
+        
+        # Apply drift
+        total_drift = base_drift + middle_bias + success_factor
+        self.prestige += total_drift
+        
+        # Clamp to valid range
+        self.prestige = max(0.05, min(0.95, self.prestige))
+        
+        # Track history
+        self.prestige_history.append(self.prestige)
+        
+        # Keep history manageable
+        if len(self.prestige_history) > 100:
+            self.prestige_history = self.prestige_history[-50:]
     
     def _apply_sound_change(self, word_form: List[str]):
         """Apply a random sound change to a word"""

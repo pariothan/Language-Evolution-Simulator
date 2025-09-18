@@ -28,6 +28,7 @@ class CONFIG:
     P_BORROW = 0.08
     P_LANGUAGE_SPLIT = 0.001
     P_LONG_DISTANCE_SPREAD = 0.002  # New: probability of long-distance spread
+    P_PRESTIGE_DRIFT = 0.15  # Probability of prestige change per tick
     
     # Mutation weights (mutate / delete / add)
     MUTATE_OP_WEIGHTS = (0.5, 0.25, 0.25)
@@ -40,6 +41,10 @@ class CONFIG:
     # Borrowing parameters
     PRESTIGE_THRESHOLD = 0.7
     ADAPTATION_STRENGTH = 0.8
+    
+    # Prestige drift parameters
+    PRESTIGE_DRIFT_MAGNITUDE = 0.008  # Maximum change per drift event
+    PRESTIGE_DRIFT_BIAS = 0.5        # Bias toward middle value (0.5)
     
     # Long-distance interaction parameters
     LONG_DISTANCE_RANGE = 8    # Maximum distance for long-distance spread

@@ -102,6 +102,11 @@ class LanguageEvolutionSimulation:
             # Long-distance spread (maritime migration, trade routes, etc.)
             if random.random() < CONFIG.P_LONG_DISTANCE_SPREAD:
                 self._attempt_long_distance_spread(community, language)
+            
+            # Prestige drift
+            if random.random() < CONFIG.P_PRESTIGE_DRIFT:
+                speaker_count = len(self.world.get_communities_with_language(language.id))
+                language._drift_prestige(speaker_count)
     
     def _apply_language_change(self, language: Language):
         """Apply internal language change"""
