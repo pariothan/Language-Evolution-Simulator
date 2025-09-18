@@ -39,7 +39,3 @@ outputType = "console"
 
 [agent]
 expertMode = true
-
-[[ports]]
-localPort = 44385
-externalPort = 80
