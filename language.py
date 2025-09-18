@@ -182,8 +182,8 @@ class Language:
         # Don't substitute if it would leave too few vowels
         vowels_in_inv = [p for p in self.phoneme_inventory if is_syllabic(p)]
         
-        worst_phoneme = None
-        worst_dispersion = float('inf')
+        best_phoneme = None
+        best_dispersion = -1.0
         
         for candidate in self.phoneme_inventory:
             # Preserve vowel minimum
@@ -194,12 +194,12 @@ class Language:
             test_inventory = self.phoneme_inventory - {candidate}
             dispersion = self._calculate_inventory_dispersion(test_inventory)
             
-            # Find phoneme whose removal most hurts dispersion (least optimal)
-            if dispersion < worst_dispersion:
-                worst_dispersion = dispersion
-                worst_phoneme = candidate
+            # Find phoneme whose removal LEAST harms dispersion (contributes least)
+            if dispersion > best_dispersion:
+                best_dispersion = dispersion
+                best_phoneme = candidate
         
-        return worst_phoneme
+        return best_phoneme
     
     def _drift_phonemes(self):
         """Apply phonological drift with bias toward maximal distinctiveness"""
@@ -248,7 +248,8 @@ class Language:
                         
                         # Evaluate candidates based on dispersion improvement + similarity
                         candidates = []
-                        weights = []
+                        dispersion_improvements = []
+                        similarity_weights = []
                         old_idx = IDX[old_phoneme]
                         
                         for candidate in available_phonemes:
@@ -259,22 +260,47 @@ class Language:
                                     test_inventory = (self.phoneme_inventory - {old_phoneme}) | {candidate}
                                     new_dispersion = self._calculate_inventory_dispersion(test_inventory)
                                     
-                                    # Weight combines dispersion improvement and feature similarity
+                                    # Collect metrics for normalization
                                     dispersion_improvement = max(0, new_dispersion - current_dispersion)
                                     candidate_idx = IDX[candidate]
                                     similarity_weight = self.mut_weights[old_idx][candidate_idx]
                                     
-                                    # Bias heavily toward dispersion improvement (70%) with similarity consideration (30%)
-                                    combined_weight = (0.7 * dispersion_improvement + 0.3 * similarity_weight)
-                                    
                                     candidates.append(candidate)
-                                    weights.append(combined_weight)
+                                    dispersion_improvements.append(dispersion_improvement)
+                                    similarity_weights.append(similarity_weight)
+                        
+                        # Normalize both components and combine with proper weighting
+                        weights = []
+                        if candidates:
+                            # Normalize dispersion improvements
+                            max_disp = max(dispersion_improvements) if dispersion_improvements else 1.0
+                            norm_dispersion = [d / max_disp if max_disp > 0 else 0 for d in dispersion_improvements]
+                            
+                            # Normalize similarity weights 
+                            max_sim = max(similarity_weights) if similarity_weights else 1.0
+                            norm_similarity = [s / max_sim if max_sim > 0 else 0 for s in similarity_weights]
+                            
+                            # Combine with 70/30 weighting (dispersion/similarity)
+                            for norm_disp, norm_sim in zip(norm_dispersion, norm_similarity):
+                                if max_disp > 0:  # If any dispersion improvement exists
+                                    combined_weight = 0.7 * norm_disp + 0.3 * norm_sim
+                                else:  # Fall back to similarity only
+                                    combined_weight = norm_sim
+                                weights.append(combined_weight)
                         
                         if candidates and weights and max(weights) > 0:
                             # Choose replacement based on combined score
                             new_phoneme = random.choices(candidates, weights=weights, k=1)[0]
-                            self.phoneme_inventory.remove(old_phoneme)
-                            self.phoneme_inventory.add(new_phoneme)
+                            
+                            # Safeguard: verify substitution doesn't significantly harm dispersion
+                            test_inventory = (self.phoneme_inventory - {old_phoneme}) | {new_phoneme}
+                            final_dispersion = self._calculate_inventory_dispersion(test_inventory)
+                            dispersion_change = final_dispersion - current_dispersion
+                            
+                            # Only proceed if dispersion doesn't decrease significantly
+                            if dispersion_change >= -0.1:  # Allow small decreases for similarity-based substitutions
+                                self.phoneme_inventory.remove(old_phoneme)
+                                self.phoneme_inventory.add(new_phoneme)
         
         # Update phonological generator after inventory changes
         self.phonological_generator = PhonologicalGenerator(
