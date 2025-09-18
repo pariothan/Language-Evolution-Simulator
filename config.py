@@ -24,9 +24,10 @@ class CONFIG:
     
     # Probabilities
     P_MUTATE = 0.004
-    P_SPREAD = 0.12
+    P_SPREAD = 0.18          # Increased from 0.12 for faster spread
     P_BORROW = 0.08
     P_LANGUAGE_SPLIT = 0.001
+    P_LONG_DISTANCE_SPREAD = 0.002  # New: probability of long-distance spread
     
     # Mutation weights (mutate / delete / add)
     MUTATE_OP_WEIGHTS = (0.5, 0.25, 0.25)
@@ -39,6 +40,10 @@ class CONFIG:
     # Borrowing parameters
     PRESTIGE_THRESHOLD = 0.7
     ADAPTATION_STRENGTH = 0.8
+    
+    # Long-distance interaction parameters
+    LONG_DISTANCE_RANGE = 8    # Maximum distance for long-distance spread
+    LONG_DISTANCE_MIN = 3      # Minimum distance to be considered long-distance
     
     # Display
     DRAW_BOUNDARIES = True

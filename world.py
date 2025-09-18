@@ -124,6 +124,21 @@ class World:
             return None
         return random.choice(self.communities)
     
+    def get_distant_communities(self, source: Community, min_distance: int, max_distance: int) -> List[Community]:
+        """Get communities within a distance range (for long-distance interactions)"""
+        distant = []
+        for community in self.communities:
+            if community == source:
+                continue
+            
+            # Calculate Manhattan distance
+            distance = abs(community.x - source.x) + abs(community.y - source.y)
+            
+            if min_distance <= distance <= max_distance:
+                distant.append(community)
+        
+        return distant
+    
     def get_communities_with_language(self, language_id: int) -> List[Community]:
         """Get all communities speaking a specific language"""
         return [c for c in self.communities if c.language_id == language_id]

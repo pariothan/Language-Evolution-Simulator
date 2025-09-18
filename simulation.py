@@ -22,6 +22,9 @@ class LanguageEvolutionSimulation:
         # Initialize with starter languages
         self._initialize_languages()
         
+        # Add additional seeding for better island population
+        self._seed_distant_regions()
+        
         # Statistics tracking
         self.stats_history = []
         
@@ -41,6 +44,25 @@ class LanguageEvolutionSimulation:
                     meaning = random.choice(CORE_VOCABULARY)
                     starter_word_obj = Word(starter_word, meaning, lang.id)
                     lang.lexicon[meaning] = starter_word_obj
+    
+    def _seed_distant_regions(self):
+        """Seed some distant communities with existing languages to improve connectivity"""
+        # Try to place additional speakers in distant locations
+        existing_languages = list(self.languages.values())
+        if not existing_languages:
+            return
+            
+        # Get communities that don't have languages yet
+        empty_communities = [c for c in self.world.communities if c.language_id == -1]
+        
+        # Seed up to 3 additional distant communities
+        num_seeds = min(3, len(empty_communities), len(existing_languages))
+        if num_seeds > 0:
+            selected_communities = random.sample(empty_communities, num_seeds)
+            for i, community in enumerate(selected_communities):
+                # Assign to an existing language (cycling through them)
+                language = existing_languages[i % len(existing_languages)]
+                community.language_id = language.id
     
     def step(self):
         """Execute one simulation step"""
@@ -76,6 +98,10 @@ class LanguageEvolutionSimulation:
             # Language splitting
             if random.random() < CONFIG.P_LANGUAGE_SPLIT:
                 self._attempt_language_split(community, language)
+            
+            # Long-distance spread (maritime migration, trade routes, etc.)
+            if random.random() < CONFIG.P_LONG_DISTANCE_SPREAD:
+                self._attempt_long_distance_spread(community, language)
     
     def _apply_language_change(self, language: Language):
         """Apply internal language change"""
@@ -166,6 +192,48 @@ class LanguageEvolutionSimulation:
         
         for comm in communities_to_split:
             comm.language_id = daughter.id
+    
+    def _attempt_long_distance_spread(self, source_community: Community, language: Language):
+        """Attempt long-distance spread to distant islands/regions"""
+        # Only spread from communities that already have this language
+        if source_community.language_id != language.id:
+            return
+            
+        # Find distant communities
+        distant_communities = self.world.get_distant_communities(
+            source_community, 
+            CONFIG.LONG_DISTANCE_MIN, 
+            CONFIG.LONG_DISTANCE_RANGE
+        )
+        
+        if not distant_communities:
+            return
+        
+        # Calculate long-distance spread probability (much lower than local spread)
+        spread_strength = language.prestige * source_community.prestige
+        
+        # Choose a random distant community
+        target = random.choice(distant_communities)
+        
+        # Distance-based probability reduction (farther = less likely)
+        distance = abs(target.x - source_community.x) + abs(target.y - source_community.y)
+        distance_factor = max(0.1, 1.0 - (distance - CONFIG.LONG_DISTANCE_MIN) / CONFIG.LONG_DISTANCE_RANGE)
+        
+        # Lower probability for long-distance spread
+        spread_prob = spread_strength * 0.03 * distance_factor
+        
+        if random.random() < spread_prob:
+            # Long-distance language spread occurs
+            old_lang_id = target.language_id
+            target.language_id = language.id
+            
+            # If target had a different language, it might be lost
+            if old_lang_id >= 0:
+                remaining_speakers = self.world.get_communities_with_language(old_lang_id)
+                if len(remaining_speakers) == 0:
+                    # Language went extinct
+                    if old_lang_id in self.languages:
+                        del self.languages[old_lang_id]
     
     def _print_statistics(self):
         """Print simulation statistics"""
