@@ -413,6 +413,9 @@ class LanguageDetailWindow:
         
         tk.Label(total_frame, text=total_text, font=("Arial", 9, "italic"), 
                 bg="#f0f0f0", fg="#888").pack(anchor="w")
+        
+        # Add phonotactic constraints information
+        self._add_phonotactic_info(phonology_content)
     
     def _create_vocabulary_section(self, parent):
         """Create the searchable vocabulary section"""
@@ -516,6 +519,102 @@ class LanguageDetailWindow:
             self.vocab_text.insert("end", f"\n\nShowing {total_count} word(s)")
         
         self.vocab_text.config(state="disabled")
+    
+    def _add_phonotactic_info(self, parent):
+        """Add phonotactic constraints information to the phonology section"""
+        try:
+            phonotactic_info = self.language.get_phonotactic_info()
+            constraint_summary = self.language.get_constraint_summary()
+        except AttributeError:
+            # Fallback for languages without constraint info
+            return
+        
+        # Constraints summary frame
+        constraints_frame = tk.Frame(parent, bg="#f0f0f0")
+        constraints_frame.pack(fill="x", pady=(15, 0))
+        
+        tk.Label(constraints_frame, text="Phonotactic Rules:", font=("Arial", 10, "bold"), 
+                bg="#f0f0f0", fg="#333").pack(anchor="w")
+        
+        # Summary
+        summary_label = tk.Label(constraints_frame, text=constraint_summary, 
+                               font=("Arial", 9), bg="#f0f0f0", fg="#666",
+                               wraplength=600, justify="left")
+        summary_label.pack(anchor="w", padx=(20, 0), pady=(5, 0))
+        
+        # Syllable structure details
+        syllable_frame = tk.Frame(parent, bg="#f0f0f0")
+        syllable_frame.pack(fill="x", pady=(10, 0))
+        
+        tk.Label(syllable_frame, text="Syllable Structure Preferences:", font=("Arial", 10, "bold"), 
+                bg="#f0f0f0", fg="#333").pack(anchor="w")
+        
+        # Show top syllable types
+        syllable_types = phonotactic_info.get('syllable_types', {})
+        if syllable_types:
+            sorted_types = sorted(syllable_types.items(), key=lambda x: x[1], reverse=True)
+            syll_text = ""
+            for syll_type, prob in sorted_types[:5]:  # Show top 5
+                syll_text += f"{syll_type.value}: {prob:.1%}   "
+            
+            tk.Label(syllable_frame, text=syll_text, font=("Consolas", 9), 
+                    bg="#f0f0f0", fg="#666", wraplength=600, justify="left").pack(anchor="w", padx=(20, 0))
+        
+        # Word length info
+        word_length = phonotactic_info.get('word_length', {})
+        if word_length:
+            length_frame = tk.Frame(parent, bg="#f0f0f0")
+            length_frame.pack(fill="x", pady=(5, 0))
+            
+            length_text = f"Word Length: {word_length['min_syllables']}-{word_length['max_syllables']} syllables (prefers {word_length['preferred_syllables']})"
+            tk.Label(length_frame, text=length_text, font=("Arial", 9), 
+                    bg="#f0f0f0", fg="#666").pack(anchor="w", padx=(20, 0))
+        
+        # Coda constraints
+        allowed_codas = phonotactic_info.get('allowed_codas', [])
+        if allowed_codas:
+            coda_frame = tk.Frame(parent, bg="#f0f0f0")
+            coda_frame.pack(fill="x", pady=(5, 0))
+            
+            coda_text = f"Allowed syllable codas: {' '.join(allowed_codas)}"
+            tk.Label(coda_frame, text=coda_text, font=("Consolas", 9), 
+                    bg="#f0f0f0", fg="#666", wraplength=600, justify="left").pack(anchor="w", padx=(20, 0))
+        
+        # Consonant clusters
+        onset_clusters = phonotactic_info.get('onset_clusters', 0)
+        coda_clusters = phonotactic_info.get('coda_clusters', 0)
+        if onset_clusters > 0 or coda_clusters > 0:
+            cluster_frame = tk.Frame(parent, bg="#f0f0f0")
+            cluster_frame.pack(fill="x", pady=(5, 0))
+            
+            cluster_text = f"Consonant clusters: {onset_clusters} onset types, {coda_clusters} coda types"
+            tk.Label(cluster_frame, text=cluster_text, font=("Arial", 9), 
+                    bg="#f0f0f0", fg="#666").pack(anchor="w", padx=(20, 0))
+        
+        # Gemination
+        gemination = phonotactic_info.get('gemination', {})
+        if gemination.get('allowed', False):
+            gem_frame = tk.Frame(parent, bg="#f0f0f0")
+            gem_frame.pack(fill="x", pady=(5, 0))
+            
+            geminable = gemination.get('geminable_consonants', [])
+            gem_text = f"Gemination: {gemination['probability']:.1%} chance"
+            if geminable:
+                gem_text += f" ({' '.join(geminable[:8])}{'...' if len(geminable) > 8 else ''})"
+            
+            tk.Label(gem_frame, text=gem_text, font=("Consolas", 9), 
+                    bg="#f0f0f0", fg="#666", wraplength=600, justify="left").pack(anchor="w", padx=(20, 0))
+        
+        # Mora information
+        if phonotactic_info.get('mora_based', False):
+            mora_constraints = phonotactic_info.get('mora_constraints', {})
+            if mora_constraints:
+                mora_frame = tk.Frame(parent, bg="#f0f0f0")
+                mora_frame.pack(fill="x", pady=(5, 0))
+                
+                mora_text = f"Mora system: {mora_constraints['min_mora']}-{mora_constraints['max_mora']} mora per word"
+                tk.Label(mora_frame, text=mora_text, font=("Arial", 9), 
+                        bg="#f0f0f0", fg="#666").pack(anchor="w", padx=(20, 0))
 
 class LanguageEvolutionApp:
     """Main application class"""

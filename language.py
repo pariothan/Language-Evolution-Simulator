@@ -4,12 +4,14 @@ Language class representing a linguistic system with phonology and lexicon
 
 import random
 import math
-from typing import List, Dict, Set, Tuple, Optional
+from typing import List, Dict, Set, Tuple, Optional, Any
 from dataclasses import dataclass
 
 from phonology import (
     PHONEMES, INVENTORY, IDX, is_syllabic, syllable_count, 
-    ensure_has_vowel, compute_mutation_weights, compute_addition_weights
+    ensure_has_vowel, compute_mutation_weights, compute_addition_weights,
+    PhonotacticConstraints, PhonologicalGenerator, get_default_constraints,
+    get_complex_constraints, get_mora_constraints
 )
 from vocabulary import get_vocabulary_subset
 from config import CONFIG
@@ -40,9 +42,16 @@ class Language:
         # Phonological system
         if parent is None:
             self.phoneme_inventory = self._select_initial_phonemes()
+            self.phonotactic_constraints = self._select_initial_constraints()
         else:
             self.phoneme_inventory = parent.phoneme_inventory.copy()
+            self.phonotactic_constraints = parent.phonotactic_constraints
             self._drift_phonemes()
+            self._drift_constraints()
+        
+        # Initialize phonological generator
+        self.phonological_generator = PhonologicalGenerator(
+            self.phoneme_inventory, self.phonotactic_constraints)
         
         # Precompute phonological weights
         self._update_phonological_weights()
@@ -87,6 +96,13 @@ class Language:
             
         return selected
     
+    def _select_initial_constraints(self) -> PhonotacticConstraints:
+        """Select initial phonotactic constraints for the language"""
+        constraint_types = [get_default_constraints, get_complex_constraints, get_mora_constraints]
+        weights = [0.5, 0.3, 0.2]  # Favor simpler systems
+        constraint_func = random.choices(constraint_types, weights=weights, k=1)[0]
+        return constraint_func()
+    
     def _drift_phonemes(self):
         """Apply phonological drift when splitting from parent"""
         # Small chance to lose or gain phonemes
@@ -102,6 +118,59 @@ class Language:
                 to_remove = random.choice(list(self.phoneme_inventory))
                 if not is_syllabic(to_remove) or len(vowels_in_inv) > 3:
                     self.phoneme_inventory.remove(to_remove)
+        
+        # Update phonological generator after inventory changes
+        self.phonological_generator = PhonologicalGenerator(
+            self.phoneme_inventory, self.phonotactic_constraints)
+    
+    def _drift_constraints(self):
+        """Apply small changes to phonotactic constraints when splitting from parent"""
+        # Small chance to modify constraints
+        if random.random() < 0.15:  # 15% chance of constraint change
+            
+            # Modify syllable type preferences slightly
+            if random.random() < 0.5:
+                self._modify_syllable_preferences()
+            
+            # Change gemination settings
+            if random.random() < 0.3:
+                self.phonotactic_constraints.allow_gemination = not self.phonotactic_constraints.allow_gemination
+                if self.phonotactic_constraints.allow_gemination:
+                    self.phonotactic_constraints.gemination_probability = random.uniform(0.02, 0.15)
+            
+            # Modify word length preferences
+            if random.random() < 0.4:
+                self.phonotactic_constraints.preferred_syllables = random.randint(1, 4)
+                self.phonotactic_constraints.max_syllables = max(
+                    self.phonotactic_constraints.preferred_syllables + 1, 
+                    self.phonotactic_constraints.max_syllables
+                )
+        
+        # Update phonological generator with new constraints
+        self.phonological_generator = PhonologicalGenerator(
+            self.phoneme_inventory, self.phonotactic_constraints)
+    
+    def _modify_syllable_preferences(self):
+        """Slightly modify syllable type preferences"""
+        from phonology import SyllableType
+        
+        # Add some randomness to syllable preferences
+        current_prefs = self.phonotactic_constraints.syllable_types
+        new_prefs = current_prefs.copy()
+        
+        # Randomly increase or decrease some preferences
+        for syll_type in current_prefs:
+            if random.random() < 0.3:
+                change = random.uniform(-0.1, 0.1)
+                new_prefs[syll_type] = max(0.01, current_prefs[syll_type] + change)
+        
+        # Normalize to sum to 1.0
+        total = sum(new_prefs.values())
+        if total > 0:
+            for syll_type in new_prefs:
+                new_prefs[syll_type] /= total
+        
+        self.phonotactic_constraints.syllable_types = new_prefs
     
     def _feature_distance(self, p1: str, p2: str) -> int:
         """Calculate feature distance between phonemes"""
@@ -134,27 +203,8 @@ class Language:
             self.lexicon[meaning] = word
     
     def _generate_word(self) -> List[str]:
-        """Generate a phonologically valid word"""
-        vowels = [p for p in self.phoneme_inventory if is_syllabic(p)]
-        consonants = [p for p in self.phoneme_inventory if not is_syllabic(p)]
-        
-        if not vowels:
-            vowels = ["a"]  # emergency vowel
-        if not consonants:
-            consonants = ["t"]  # emergency consonant
-            
-        syllables = random.randint(1, 3)
-        word = []
-        
-        for _ in range(syllables):
-            # Simple CV or CVC structure
-            if consonants and random.random() < 0.8:
-                word.append(random.choice(consonants))
-            word.append(random.choice(vowels))
-            if consonants and random.random() < 0.3:
-                word.append(random.choice(consonants))
-                
-        return word
+        """Generate a phonologically valid word using constraints"""
+        return self.phonological_generator.generate_word()
     
     def _generate_name(self) -> str:
         """Generate a name for this language"""
@@ -299,6 +349,69 @@ class Language:
     def get_phoneme_count(self) -> int:
         """Get size of phoneme inventory"""
         return len(self.phoneme_inventory)
+    
+    def get_phonotactic_info(self) -> Dict[str, Any]:
+        """Get information about phonotactic constraints for display"""
+        constraints = self.phonotactic_constraints
+        
+        info = {
+            'syllable_types': constraints.syllable_types,
+            'word_length': {
+                'min_syllables': constraints.min_syllables,
+                'max_syllables': constraints.max_syllables,
+                'preferred_syllables': constraints.preferred_syllables
+            },
+            'allowed_codas': list(constraints.allowed_codas),
+            'onset_clusters': len(constraints.onset_clusters.allowed_combinations),
+            'coda_clusters': len(constraints.coda_clusters.allowed_combinations),
+            'gemination': {
+                'allowed': constraints.allow_gemination,
+                'probability': constraints.gemination_probability if constraints.allow_gemination else 0,
+                'geminable_consonants': list(constraints.geminable_consonants) if constraints.allow_gemination else []
+            },
+            'mora_based': constraints.use_mora,
+            'forbidden_sequences': len(constraints.forbidden_sequences)
+        }
+        
+        if constraints.use_mora:
+            info['mora_constraints'] = {
+                'min_mora': constraints.min_mora,
+                'max_mora': constraints.max_mora
+            }
+        
+        return info
+    
+    def get_constraint_summary(self) -> str:
+        """Get a human-readable summary of phonotactic constraints"""
+        constraints = self.phonotactic_constraints
+        
+        # Determine system type
+        if constraints.use_mora:
+            system_type = "Mora-based"
+        elif any(len(cluster) > 1 for cluster in constraints.onset_clusters.allowed_combinations):
+            system_type = "Complex (with consonant clusters)"
+        else:
+            system_type = "Simple (basic syllable structure)"
+        
+        # Most common syllable types
+        top_syllables = sorted(constraints.syllable_types.items(), 
+                             key=lambda x: x[1], reverse=True)[:3]
+        syll_summary = ", ".join([f"{syll.value} ({prob:.1%})" 
+                                for syll, prob in top_syllables])
+        
+        parts = [
+            f"System: {system_type}",
+            f"Common syllables: {syll_summary}",
+            f"Word length: {constraints.min_syllables}-{constraints.max_syllables} syllables"
+        ]
+        
+        if constraints.allow_gemination:
+            parts.append(f"Gemination: {constraints.gemination_probability:.1%} chance")
+        
+        if constraints.forbidden_sequences:
+            parts.append(f"Forbidden sequences: {len(constraints.forbidden_sequences)}")
+        
+        return "; ".join(parts)
     
     def __str__(self) -> str:
         return f"Language({self.name}, ID={self.id}, Gen={self.generation})"
