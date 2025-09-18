@@ -280,13 +280,23 @@ class LanguageRenderer:
         return rule_summary, rule_summary
     
     def _get_language_family_info(self, language) -> Tuple[str, str]:
-        """Get info for language family mapmode"""
-        # Use parent language ID as family identifier
-        if hasattr(language, 'parent_id') and language.parent_id is not None:
-            family_id = f"family_{language.parent_id}"
-            return family_id, f"F{language.parent_id}"
-        family_id = f"family_{language.id}"
-        return family_id, f"F{language.id}"
+        """Get info for language family mapmode - trace to root ancestor"""
+        # Find root ancestor by walking parent chain
+        root_ancestor = language
+        visited = {language.id}  # Prevent infinite loops
+        
+        while (hasattr(root_ancestor, 'parent_id') and 
+               root_ancestor.parent_id is not None and 
+               root_ancestor.parent_id not in visited):
+            parent = self.simulation.get_language_by_id(root_ancestor.parent_id)
+            if parent:
+                visited.add(root_ancestor.parent_id)
+                root_ancestor = parent
+            else:
+                break
+        
+        family_id = f"family_{root_ancestor.id}"
+        return family_id, f"F{root_ancestor.id}"
     
     def _get_phoneme_count_info(self, language) -> Tuple[str, str]:
         """Get info for phoneme count mapmode"""
@@ -319,6 +329,7 @@ class LanguageRenderer:
         
         # Pre-compute numeric values for gradient modes to get proper min/max
         language_numeric_values = {}
+        gradient_min, gradient_max = 0, 1
         if self.current_mapmode in [MapMode.PHONEME_COUNT, MapMode.SPEAKER_COUNT]:
             for lang_id, count in language_community_counts.items():
                 language = self.simulation.get_language_by_id(lang_id)
@@ -327,6 +338,11 @@ class LanguageRenderer:
                         language_numeric_values[lang_id] = len(language.phoneme_inventory)
                     elif self.current_mapmode == MapMode.SPEAKER_COUNT:
                         language_numeric_values[lang_id] = count
+            
+            # Compute global min/max once
+            if language_numeric_values:
+                all_values = list(language_numeric_values.values())
+                gradient_min, gradient_max = min(all_values), max(all_values)
         
         # Cache mapmode display info per language
         language_display_info = {}  # Cache display info per language
@@ -358,16 +374,8 @@ class LanguageRenderer:
                             rgb = word_to_color_cached(color_key) if color_key else (100, 100, 100)
                         elif self.current_mapmode in [MapMode.PHONEME_COUNT, MapMode.SPEAKER_COUNT]:
                             # Use gradient colors for numeric modes with pre-computed min/max
-                            try:
-                                value = int(color_key)
-                                if language_numeric_values:
-                                    all_values = list(language_numeric_values.values())
-                                    min_val, max_val = min(all_values), max(all_values)
-                                    rgb = gradient_color(value, min_val, max_val)
-                                else:
-                                    rgb = (100, 150, 200)
-                            except ValueError:
-                                rgb = (100, 100, 100)
+                            value = language_numeric_values.get(community.language_id, 0)
+                            rgb = gradient_color(value, gradient_min, gradient_max)
                         else:
                             # Use hash-based colors for categorical modes
                             rgb = hash_to_color(color_key) if color_key else (100, 100, 100)
@@ -926,11 +934,13 @@ class LanguageEvolutionApp:
         """Cycle mapmode and redraw"""
         self.renderer.cycle_mapmode()
         self.renderer.draw()
+        self.root.focus_set()  # Ensure window keeps focus for key events
     
     def _cycle_vocabulary_word(self):
         """Cycle vocabulary word and redraw"""
         self.renderer.cycle_vocabulary_word()
         self.renderer.draw()
+        self.root.focus_set()  # Ensure window keeps focus for key events
     
     def _simulation_loop(self):
         """Main simulation loop"""
