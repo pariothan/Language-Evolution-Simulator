@@ -8,6 +8,14 @@ A sophisticated Python application that simulates the evolution and geographic s
 
 Preferred communication style: Simple, everyday language.
 
+## Recent Changes
+
+**September 18, 2025:**
+- **FIXED**: Boundary rendering now displays clear 2px black lines between different language areas for crisp visual separation
+- **ENHANCED**: Text placement algorithm completely rewritten with 8-cell spacing (vs 4-cell), staggered rows, and intelligent border detection to eliminate text overlap while preserving readability
+- **IMPLEMENTED**: Phonological space optimization system that biases language mutations toward maximally distinct phoneme inventories using feature-distance dispersion metrics
+- **IMPROVED**: Language evolution now actively seeks phoneme combinations that maximize distinctiveness in phonological feature space (70% optimized additions, 80% optimized removals)
+
 ## System Architecture
 
 ### Core Simulation Engine
