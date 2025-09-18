@@ -23,7 +23,7 @@ class CONFIG:
     P_MUTATE = 0.05
     P_SPREAD = 0.24  # Increased from 0.12 for faster spread
     P_BORROW = 0.12
-    P_LANGUAGE_SPLIT = 0.01
+    P_LANGUAGE_SPLIT = 0.03
     P_LONG_DISTANCE_SPREAD = 0.002  # New: probability of long-distance spread
     P_PRESTIGE_DRIFT = 0.15  # Probability of prestige change per tick
 
