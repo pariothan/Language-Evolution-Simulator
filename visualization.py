@@ -290,10 +290,18 @@ class LanguageDetailWindow:
         
         # Make window modal
         self.window.transient(parent)
-        self.window.grab_set()
         
-        # Setup UI
+        # Setup UI first
         self._create_widgets()
+        
+        # Center window on parent
+        self.window.update_idletasks()  # Ensure window is fully created
+        
+        # Safe grab set after window is ready
+        try:
+            self.window.grab_set()
+        except tk.TclError:
+            pass  # Window might not be viewable yet, ignore gracefully
     
     def _create_widgets(self):
         """Create the UI widgets"""

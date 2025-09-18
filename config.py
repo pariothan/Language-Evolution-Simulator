@@ -4,7 +4,7 @@ Configuration settings for the Language Evolution Simulator
 
 class CONFIG:
     # World generation
-    GRID_W = 40
+    GRID_W = 50
     GRID_H = 40
     
     LAND_PROB_INIT = 0.15    # initial random land probability
