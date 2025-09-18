@@ -22,6 +22,7 @@ class MapMode(Enum):
     LANGUAGE_FAMILY = "language_family"
     PHONEME_COUNT = "phoneme_count"
     SPEAKER_COUNT = "speaker_count"
+    PRESTIGE = "prestige"
 
 def dot(a, b) -> float:
     """Dot product of two vectors"""
@@ -207,7 +208,8 @@ class LanguageRenderer:
             MapMode.PHONOLOGICAL_RULES: "Phonological Rules",
             MapMode.LANGUAGE_FAMILY: "Language Families",
             MapMode.PHONEME_COUNT: "Phoneme Counts",
-            MapMode.SPEAKER_COUNT: "Speaker Counts"
+            MapMode.SPEAKER_COUNT: "Speaker Counts",
+            MapMode.PRESTIGE: "Language Prestige"
         }
         print(f"Mapmode: {mode_descriptions.get(self.current_mapmode, self.current_mapmode.value)}")
     
@@ -237,6 +239,8 @@ class LanguageRenderer:
             return self._get_phoneme_count_info(language)
         elif self.current_mapmode == MapMode.SPEAKER_COUNT:
             return self._get_speaker_count_info(language, community_count)
+        elif self.current_mapmode == MapMode.PRESTIGE:
+            return self._get_prestige_info(language)
         else:
             return self._get_language_name_info(language)
     
@@ -311,6 +315,14 @@ class LanguageRenderer:
         count_str = str(community_count)
         return count_str, count_str
     
+    def _get_prestige_info(self, language) -> Tuple[str, str]:
+        """Get info for prestige mapmode"""
+        # Convert prestige to integer (multiply by 1000 for precision in display)
+        prestige_int = int(language.prestige * 1000)
+        # Format for display (show as percentage)
+        prestige_display = f"{int(language.prestige * 100)}%"
+        return str(prestige_int), prestige_display
+    
     def draw(self):
         """Draw the current state of the simulation"""
         W, H = self.world.width, self.world.height
@@ -330,7 +342,7 @@ class LanguageRenderer:
         # Pre-compute numeric values for gradient modes to get proper min/max
         language_numeric_values = {}
         gradient_min, gradient_max = 0, 1
-        if self.current_mapmode in [MapMode.PHONEME_COUNT, MapMode.SPEAKER_COUNT]:
+        if self.current_mapmode in [MapMode.PHONEME_COUNT, MapMode.SPEAKER_COUNT, MapMode.PRESTIGE]:
             for lang_id, count in language_community_counts.items():
                 language = self.simulation.get_language_by_id(lang_id)
                 if language:
@@ -338,6 +350,9 @@ class LanguageRenderer:
                         language_numeric_values[lang_id] = len(language.phoneme_inventory)
                     elif self.current_mapmode == MapMode.SPEAKER_COUNT:
                         language_numeric_values[lang_id] = count
+                    elif self.current_mapmode == MapMode.PRESTIGE:
+                        # Convert prestige to integer (multiply by 1000 for precision)
+                        language_numeric_values[lang_id] = int(language.prestige * 1000)
             
             # Compute global min/max once
             if language_numeric_values:
@@ -372,7 +387,7 @@ class LanguageRenderer:
                         # Use appropriate color function based on mapmode
                         if self.current_mapmode == MapMode.VOCABULARY_ITEM:
                             rgb = word_to_color_cached(color_key) if color_key else (100, 100, 100)
-                        elif self.current_mapmode in [MapMode.PHONEME_COUNT, MapMode.SPEAKER_COUNT]:
+                        elif self.current_mapmode in [MapMode.PHONEME_COUNT, MapMode.SPEAKER_COUNT, MapMode.PRESTIGE]:
                             # Use gradient colors for numeric modes with pre-computed min/max
                             value = language_numeric_values.get(community.language_id, 0)
                             rgb = gradient_color(value, gradient_min, gradient_max)
