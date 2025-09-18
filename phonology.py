@@ -6,6 +6,7 @@ import math
 import random
 from functools import lru_cache
 from typing import Dict, List, Tuple
+from config import CONFIG
 
 # Distinctive features for phonological representation
 FEATURES = [
@@ -980,13 +981,13 @@ class PhonologicalRuleSet:
     def evolve(self, tick: int, conservatism: float = 0.5, contact_pressure: float = 0.0):
         """Evolve the rule set over time"""
         # Add new rules occasionally
-        if random.random() < (1.0 - conservatism) * 0.05:  # 5% base chance
+        if random.random() < (1.0 - conservatism) * CONFIG.P_RULE_GENERATION_BASE:
             new_rule = self._generate_random_rule(tick)
             if new_rule:
                 self.add_rule(new_rule, tick)
         
         # Remove rules that have decayed too much
-        self.rules = [rule for rule in self.rules if rule.get_current_productivity(tick) > 0.001]
+        self.rules = [rule for rule in self.rules if rule.get_current_productivity(tick) > CONFIG.RULE_PRODUCTIVITY_THRESHOLD]
         
         # Update version if rules changed
         if len(self.get_active_rules(tick)) != len(self.get_active_rules(tick - 1)):

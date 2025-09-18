@@ -58,7 +58,7 @@ class Language:
         
         # Phonological rules and evolution
         self.phonological_rules = PhonologicalRuleSet()
-        self.epenthetic_vowel = random.choice(["ə", "i", "a"])  # Language-specific epenthetic vowel
+        self.epenthetic_vowel = random.choice(CONFIG.EPENTHETIC_VOWEL_CHOICES)
         self.last_evolution_tick = 0
         
         # Precompute phonological weights
@@ -72,8 +72,8 @@ class Language:
             self._inherit_lexicon(parent)
         
         # Language properties
-        self.prestige = random.uniform(0.1, 0.9)
-        self.conservatism = random.uniform(0.3, 0.8)  # resistance to change
+        self.prestige = random.uniform(*CONFIG.PRESTIGE_RANGE)
+        self.conservatism = random.uniform(*CONFIG.CONSERVATISM_RANGE)
         
         # Generate or inherit name
         if parent is None:
@@ -99,11 +99,11 @@ class Language:
         consonants = [p for p in INVENTORY if not is_syllabic(p)]
         
         # Ensure minimum vowel system
-        selected = set(random.sample(vowels, min(5, len(vowels))))
+        selected = set(random.sample(vowels, min(CONFIG.MIN_INITIAL_VOWELS, len(vowels))))
         
         # Add consonants using feature dispersion
         remaining = set(consonants)
-        while len(selected) < random.randint(15, 25) and remaining:
+        while len(selected) < random.randint(*CONFIG.INITIAL_INVENTORY_SIZE_RANGE) and remaining:
             if not selected:
                 next_phone = random.choice(list(remaining))
             else:
@@ -120,8 +120,7 @@ class Language:
     def _select_initial_constraints(self) -> PhonotacticConstraints:
         """Select initial phonotactic constraints for the language"""
         constraint_types = [get_default_constraints, get_complex_constraints, get_mora_constraints]
-        weights = [0.5, 0.3, 0.2]  # Favor simpler systems
-        constraint_func = random.choices(constraint_types, weights=weights, k=1)[0]
+        constraint_func = random.choices(constraint_types, weights=CONFIG.CONSTRAINT_PROFILE_WEIGHTS, k=1)[0]
         return constraint_func()
     
     def _calculate_inventory_dispersion(self, inventory: set) -> float:
@@ -161,7 +160,7 @@ class Language:
     
     def _find_phoneme_to_remove(self, current_inventory: set) -> Optional[str]:
         """Find phoneme whose removal least impacts dispersion (or improves it)"""
-        if len(current_inventory) <= 3:
+        if len(current_inventory) <= CONFIG.MIN_VOWEL_COUNT:
             return None
             
         # Don't remove if it would leave too few vowels
@@ -172,7 +171,7 @@ class Language:
         
         for candidate in current_inventory:
             # Preserve vowel minimum
-            if is_syllabic(candidate) and len(vowels_in_inv) <= 3:
+            if is_syllabic(candidate) and len(vowels_in_inv) <= CONFIG.MIN_VOWEL_COUNT:
                 continue
                 
             test_inventory = current_inventory - {candidate}
@@ -186,7 +185,7 @@ class Language:
     
     def _find_suboptimal_phoneme_for_substitution(self) -> Optional[str]:
         """Find phoneme that contributes least to inventory dispersion for substitution"""
-        if len(self.phoneme_inventory) <= 3:
+        if len(self.phoneme_inventory) <= CONFIG.MIN_VOWEL_COUNT:
             return None
         
         # Don't substitute if it would leave too few vowels
@@ -197,7 +196,7 @@ class Language:
         
         for candidate in self.phoneme_inventory:
             # Preserve vowel minimum
-            if is_syllabic(candidate) and len(vowels_in_inv) <= 3:
+            if is_syllabic(candidate) and len(vowels_in_inv) <= CONFIG.MIN_VOWEL_COUNT:
                 continue
             
             # Test what happens if we remove this phoneme
@@ -214,10 +213,10 @@ class Language:
     def _drift_phonemes(self):
         """Apply phonological drift with bias toward maximal distinctiveness"""
         # Chance to add phonemes (bias toward better dispersion)
-        if random.random() < 0.15:  # Increased probability for optimization
+        if random.random() < CONFIG.P_PHONEME_ADD:
             available = set(INVENTORY) - self.phoneme_inventory
             if available:
-                if random.random() < 0.7:  # 70% chance to optimize
+                if random.random() < CONFIG.P_OPTIMIZE_ADD:
                     optimal_phoneme = self._find_optimal_phoneme_to_add(self.phoneme_inventory)
                     if optimal_phoneme:
                         self.phoneme_inventory.add(optimal_phoneme)
@@ -225,22 +224,22 @@ class Language:
                     self.phoneme_inventory.add(random.choice(list(available)))
         
         # Chance to remove phonemes (bias toward keeping optimal dispersion)
-        if random.random() < 0.08 and len(self.phoneme_inventory) > 12:
-            if random.random() < 0.8:  # 80% chance to optimize removal
+        if random.random() < CONFIG.P_PHONEME_REMOVE and len(self.phoneme_inventory) > CONFIG.MIN_PHONEME_INVENTORY_SIZE:
+            if random.random() < CONFIG.P_OPTIMIZE_REMOVE:
                 phoneme_to_remove = self._find_phoneme_to_remove(self.phoneme_inventory)
                 if phoneme_to_remove:
                     self.phoneme_inventory.remove(phoneme_to_remove)
             else:  # 20% chance for random removal
                 vowels_in_inv = [p for p in self.phoneme_inventory if is_syllabic(p)]
-                if len(vowels_in_inv) > 3:
+                if len(vowels_in_inv) > CONFIG.MIN_VOWEL_COUNT:
                     candidates = [p for p in self.phoneme_inventory 
-                                if not is_syllabic(p) or len(vowels_in_inv) > 4]
+                                if not is_syllabic(p) or len(vowels_in_inv) > CONFIG.MIN_VOWEL_COUNT + 1]
                     if candidates:
                         self.phoneme_inventory.remove(random.choice(candidates))
         
         # Chance to substitute phonemes (biased toward full phonemic space utilization)
-        if random.random() < 0.10:  # 10% chance for substitution
-            if len(self.phoneme_inventory) > 3:
+        if random.random() < CONFIG.P_PHONEME_SUBSTITUTE:
+            if len(self.phoneme_inventory) > CONFIG.MIN_VOWEL_COUNT:
                 # Choose a phoneme to replace (bias toward removing less optimal ones)
                 old_phoneme = self._find_suboptimal_phoneme_for_substitution()
                 if not old_phoneme:
@@ -248,7 +247,7 @@ class Language:
                 
                 # Don't substitute if it would violate vowel constraints
                 vowels_in_inv = [p for p in self.phoneme_inventory if is_syllabic(p)]
-                if is_syllabic(old_phoneme) and len(vowels_in_inv) <= 3:
+                if is_syllabic(old_phoneme) and len(vowels_in_inv) <= CONFIG.MIN_VOWEL_COUNT:
                     pass  # Skip substitution to preserve vowels
                 else:
                     # Find replacement that improves phonemic space utilization
@@ -293,7 +292,7 @@ class Language:
                             # Combine with 70/30 weighting (dispersion/similarity)
                             for norm_disp, norm_sim in zip(norm_dispersion, norm_similarity):
                                 if max_disp > 0:  # If any dispersion improvement exists
-                                    combined_weight = 0.7 * norm_disp + 0.3 * norm_sim
+                                    combined_weight = CONFIG.DISPERSION_WEIGHT * norm_disp + CONFIG.SIMILARITY_WEIGHT * norm_sim
                                 else:  # Fall back to similarity only
                                     combined_weight = norm_sim
                                 weights.append(combined_weight)
@@ -308,7 +307,7 @@ class Language:
                             dispersion_change = final_dispersion - current_dispersion
                             
                             # Only proceed if dispersion doesn't decrease significantly
-                            if dispersion_change >= -0.1:  # Allow small decreases for similarity-based substitutions
+                            if dispersion_change >= CONFIG.DISPERSION_TOLERANCE:
                                 self.phoneme_inventory.remove(old_phoneme)
                                 self.phoneme_inventory.add(new_phoneme)
         
@@ -319,21 +318,21 @@ class Language:
     def _drift_constraints(self):
         """Apply small changes to phonotactic constraints when splitting from parent"""
         # Small chance to modify constraints
-        if random.random() < 0.15:  # 15% chance of constraint change
+        if random.random() < CONFIG.P_CONSTRAINT_DRIFT:
             
             # Modify syllable type preferences slightly
-            if random.random() < 0.5:
+            if random.random() < CONFIG.P_SYLLABLE_DRIFT:
                 self._modify_syllable_preferences()
             
             # Change gemination settings
-            if random.random() < 0.3:
+            if random.random() < CONFIG.P_GEMINATION_DRIFT:
                 self.phonotactic_constraints.allow_gemination = not self.phonotactic_constraints.allow_gemination
                 if self.phonotactic_constraints.allow_gemination:
-                    self.phonotactic_constraints.gemination_probability = random.uniform(0.02, 0.15)
+                    self.phonotactic_constraints.gemination_probability = random.uniform(*CONFIG.GEMINATION_PROB_RANGE)
             
             # Modify word length preferences
-            if random.random() < 0.4:
-                self.phonotactic_constraints.preferred_syllables = random.randint(1, 4)
+            if random.random() < CONFIG.P_WORD_LENGTH_DRIFT:
+                self.phonotactic_constraints.preferred_syllables = random.randint(*CONFIG.SYLLABLE_COUNT_RANGE)
                 self.phonotactic_constraints.max_syllables = max(
                     self.phonotactic_constraints.preferred_syllables + 1, 
                     self.phonotactic_constraints.max_syllables
@@ -717,7 +716,7 @@ class Language:
     def evolve(self, tick: int, contact_languages: Optional[List['Language']] = None):
         """Evolve the language's phonological system over time"""
         # Don't evolve too frequently
-        if tick - self.last_evolution_tick < 50:
+        if tick - self.last_evolution_tick < CONFIG.EVOLUTION_INTERVAL:
             return
         
         self.last_evolution_tick = tick
@@ -725,12 +724,12 @@ class Language:
         # Calculate contact pressure from other languages
         contact_pressure = 0.0
         if contact_languages:
-            for lang in contact_languages[:3]:  # Limit influence to top 3 languages
+            for lang in contact_languages[:CONFIG.MAX_CONTACT_LANGUAGES]:
                 # More prestigious languages have more influence
                 influence = lang.prestige / (self.prestige + 0.1)
-                contact_pressure += influence * 0.1
+                contact_pressure += influence * CONFIG.CONTACT_INFLUENCE_FACTOR
         
-        contact_pressure = min(contact_pressure, 0.5)  # Cap at 50%
+        contact_pressure = min(contact_pressure, CONFIG.CONTACT_PRESSURE_CAP)
         
         # Evolve phonological rules
         self.phonological_rules.evolve(tick, self.conservatism, contact_pressure)
@@ -754,7 +753,7 @@ class Language:
             return
         
         # Apply changes to a random sample of words to avoid computational explosion
-        sample_size = min(20, len(self.lexicon))
+        sample_size = min(CONFIG.SAMPLE_SIZE_LEXICON, len(self.lexicon))
         if sample_size == 0:
             return
         
@@ -810,21 +809,21 @@ class Language:
                 )
         
         # Apply random mutations (like vocabulary words)
-        if random.random() < 0.05:  # 5% chance of random mutation per evolution cycle
+        if random.random() < CONFIG.P_NAME_MUTATION:
             self.mutate_word(self.name_word)
     
     def _evolve_constraints(self, tick: int, contact_pressure: float):
         """Evolve phonotactic constraints over time"""
         # Gradually shift syllable structure preferences
-        if random.random() < 0.05:  # 5% chance per evolution cycle
+        if random.random() < CONFIG.P_SYLLABLE_EVOLUTION:
             self._shift_syllable_preferences(contact_pressure)
         
         # Expand or contract consonant clusters
-        if random.random() < 0.03:
+        if random.random() < CONFIG.P_CLUSTER_EVOLUTION:
             self._evolve_clusters(contact_pressure)
         
         # Change coda restrictions
-        if random.random() < 0.04:
+        if random.random() < CONFIG.P_CODA_EVOLUTION:
             self._evolve_codas(contact_pressure)
     
     def _shift_syllable_preferences(self, contact_pressure: float):
