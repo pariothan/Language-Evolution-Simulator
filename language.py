@@ -326,7 +326,7 @@ class Language:
         base_drift = random.uniform(-CONFIG.PRESTIGE_DRIFT_MAGNITUDE, CONFIG.PRESTIGE_DRIFT_MAGNITUDE)
         
         # Bias toward middle (0.5) to prevent extreme values
-        middle_bias = (CONFIG.PRESTIGE_DRIFT_BIAS - self.prestige) * 0.01
+        middle_bias = (CONFIG.PRESTIGE_DRIFT_BIAS - self.prestige) * CONFIG.PRESTIGE_MIDDLE_BIAS_STRENGTH
         
         # Success factor - languages with more speakers tend to gain prestige
         success_factor = 0.0
