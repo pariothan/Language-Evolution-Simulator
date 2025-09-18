@@ -4,10 +4,10 @@ Configuration settings for the Language Evolution Simulator
 
 class CONFIG:
     # World generation
-    GRID_W = 120
-    GRID_H = 80
+    GRID_W = 40
+    GRID_H = 40
     
-    LAND_PROB_INIT = 0.3    # initial random land probability
+    LAND_PROB_INIT = 0.15    # initial random land probability
     ISLAND_BIAS = 0.4       # pushes land toward center (0..1)
     SMOOTH_STEPS = 6        # cellular automata smoothing passes
     
