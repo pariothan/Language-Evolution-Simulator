@@ -106,6 +106,56 @@ class LanguageRenderer:
         
         return self.font_cache[px]
     
+    def _should_show_text(self, x: int, y: int, language_id: int) -> bool:
+        """Determine if this cell should show text based on its position in contiguous area"""
+        W, H = self.world.width, self.world.height
+        
+        # Always show text for single isolated cells
+        neighbors_same = 0
+        neighbors_total = 0
+        
+        # Check all 8 neighbors
+        for dx in [-1, 0, 1]:
+            for dy in [-1, 0, 1]:
+                if dx == 0 and dy == 0:
+                    continue
+                    
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < W and 0 <= ny < H:
+                    neighbor = self.world.get_community_at(nx, ny)
+                    neighbors_total += 1
+                    if neighbor and neighbor.language_id == language_id:
+                        neighbors_same += 1
+        
+        # If isolated or mostly isolated, always show text
+        if neighbors_same <= 1:
+            return True
+            
+        # For larger contiguous areas, show text strategically
+        # Show text every few cells in a grid pattern
+        text_spacing = 4  # Show text every 4th cell
+        if (x % text_spacing == 1) and (y % text_spacing == 1):
+            return True
+            
+        # Show text at edges of contiguous areas
+        # Check if this cell is on the border of its language area
+        for dx in [-1, 0, 1]:
+            for dy in [-1, 0, 1]:
+                if dx == 0 and dy == 0:
+                    continue
+                    
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < W and 0 <= ny < H:
+                    neighbor = self.world.get_community_at(nx, ny)
+                    if neighbor is None or neighbor.language_id != language_id:
+                        # This cell is on the border, show text
+                        return True
+                else:
+                    # Edge of map counts as border
+                    return True
+        
+        return False
+    
     def draw(self):
         """Draw the current state of the simulation"""
         W, H = self.world.width, self.world.height
@@ -113,6 +163,9 @@ class LanguageRenderer:
         
         self.canvas.delete("all")
         font = self._get_font_for_cell()
+        
+        # First pass: collect language info and determine text placement
+        language_words = {}  # Cache sample words per language
         
         # Draw communities
         for y in range(H):
@@ -128,21 +181,27 @@ class LanguageRenderer:
                 if community.language_id >= 0:
                     language = self.simulation.get_language_by_id(community.language_id)
                     if language:
-                        # Get a random word to display (not just for coloring)
-                        sample_word = ""
-                        display_text = ""
-                        if language.lexicon:
-                            # Pick a random word from lexicon to display
-                            import random
-                            meanings = list(language.lexicon.keys())
-                            chosen_meaning = random.choice(meanings)
-                            word_obj = language.lexicon[chosen_meaning]
-                            sample_word = word_obj.string_form
-                            # Display the actual word, truncated if too long
-                            display_text = sample_word[:8] if len(sample_word) <= 8 else sample_word[:6] + ".."
+                        # Get cached sample word for this language
+                        if community.language_id not in language_words:
+                            sample_word = ""
+                            display_text = ""
+                            if language.lexicon:
+                                # Pick a consistent word for this language (not random)
+                                meanings = sorted(language.lexicon.keys())
+                                chosen_meaning = meanings[0] if meanings else ""
+                                if chosen_meaning:
+                                    word_obj = language.lexicon[chosen_meaning]
+                                    sample_word = word_obj.string_form
+                                    # Display the actual word, truncated if too long
+                                    display_text = sample_word[:8] if len(sample_word) <= 8 else sample_word[:6] + ".."
+                            language_words[community.language_id] = (sample_word, display_text)
                         
+                        sample_word, display_text = language_words[community.language_id]
                         rgb = word_to_color_cached(sample_word)
-                        text = display_text
+                        
+                        # Determine if this cell should show text
+                        should_show = self._should_show_text(x, y, community.language_id)
+                        text = display_text if should_show else ""
                     else:
                         rgb = (100, 100, 100)
                         text = "???"
@@ -155,7 +214,7 @@ class LanguageRenderer:
                 # Draw cell
                 self.canvas.create_rectangle(x0, y0, x1, y1, outline=fill, fill=fill)
                 
-                # Draw text if there's a language
+                # Draw text if determined to show it
                 if text:
                     text_color = text_color_for_bg(rgb)
                     self.canvas.create_text((x0+x1)//2, (y0+y1)//2, text=text, 
