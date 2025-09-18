@@ -127,7 +127,7 @@ class Language:
         
         return total_distance / count if count > 0 else 0.0
     
-    def _find_optimal_phoneme_to_add(self, current_inventory: set) -> str:
+    def _find_optimal_phoneme_to_add(self, current_inventory: set) -> Optional[str]:
         """Find phoneme that maximizes inventory dispersion when added"""
         available = set(INVENTORY) - current_inventory
         if not available:
@@ -146,7 +146,7 @@ class Language:
         
         return best_phoneme
     
-    def _find_phoneme_to_remove(self, current_inventory: set) -> str:
+    def _find_phoneme_to_remove(self, current_inventory: set) -> Optional[str]:
         """Find phoneme whose removal least impacts dispersion (or improves it)"""
         if len(current_inventory) <= 3:
             return None
@@ -288,7 +288,32 @@ class Language:
     def _generate_name(self) -> str:
         """Generate a name for this language"""
         name_form = self._generate_word()
-        return "".join(name_form).title()
+        name = "".join(name_form).title()
+        
+        # Fallback if name generation fails
+        if not name or len(name) < 2:
+            # Use a simple phoneme-based fallback
+            vowels = [p for p in self.phoneme_inventory if is_syllabic(p)]
+            consonants = [p for p in self.phoneme_inventory if not is_syllabic(p)]
+            
+            if vowels and consonants:
+                # Create a simple CV-CV pattern
+                c1 = random.choice(consonants)
+                v1 = random.choice(vowels)
+                c2 = random.choice(consonants)
+                v2 = random.choice(vowels)
+                name = f"{c1}{v1}{c2}{v2}".title()
+            elif vowels:
+                # Vowel-only fallback
+                name = "".join(random.choices(vowels, k=3)).title()
+            elif consonants:
+                # Consonant-vowel fallback with default vowel
+                name = f"{random.choice(consonants)}a{random.choice(consonants)}a".title()
+            else:
+                # Ultimate fallback
+                name = f"Lang{self.id}"
+        
+        return name
     
     def _apply_sound_change(self, word_form: List[str]):
         """Apply a random sound change to a word"""
