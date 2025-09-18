@@ -51,6 +51,10 @@ class CONFIG:
     LONG_DISTANCE_RANGE = 8    # Maximum distance for long-distance spread
     LONG_DISTANCE_MIN = 3      # Minimum distance to be considered long-distance
     
+    # Language contiguity parameters
+    CONTIGUITY_STRICT = True   # Enforce strict contiguity for languages
+    CONTIGUITY_ENFORCE_INTERVAL = 1  # Check contiguity every N ticks
+    
     # Display
     DRAW_BOUNDARIES = True
     MAX_FONT_PX = 8
