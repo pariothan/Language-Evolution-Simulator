@@ -475,6 +475,50 @@ class Language:
         self.children.append(daughter.id)
         return daughter
     
+    def branch_geographic(self) -> 'Language':
+        """Create a geographic branch (no phonological drift)"""
+        import copy
+        
+        # Create new language with same ID allocation system
+        Language._next_id += 1
+        branch = Language.__new__(Language)
+        branch.id = Language._next_id
+        branch.generation = self.generation
+        
+        # Copy phonological system exactly (no drift)
+        branch.phoneme_inventory = self.phoneme_inventory.copy()
+        branch.phonotactic_constraints = copy.deepcopy(self.phonotactic_constraints)
+        branch.phonological_generator = PhonologicalGenerator(
+            branch.phoneme_inventory, branch.phonotactic_constraints)
+        branch.phonological_rules = copy.deepcopy(self.phonological_rules)
+        branch.epenthetic_vowel = self.epenthetic_vowel
+        branch.last_evolution_tick = self.last_evolution_tick
+        
+        # Copy lexicon exactly
+        branch.lexicon = {}
+        for meaning, word in self.lexicon.items():
+            new_word = Word(word.form.copy(), meaning, word.origin_lang_id, 
+                          word.borrowed_from, word.generation)
+            branch.lexicon[meaning] = new_word
+        
+        # Copy language properties
+        branch.prestige = self.prestige
+        branch.conservatism = self.conservatism
+        branch.name = self.name + "'"  # Add apostrophe to distinguish
+        
+        # Set up family relationships
+        branch.parent_id = self.id
+        branch.children = []
+        self.children.append(branch.id)
+        
+        # Copy prestige history
+        branch.prestige_history = self.prestige_history.copy()
+        
+        # Copy phonological weights
+        branch._update_phonological_weights()
+        
+        return branch
+    
     def get_word_for_meaning(self, meaning: str) -> Optional[Word]:
         """Get word for a given meaning"""
         return self.lexicon.get(meaning)
