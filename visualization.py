@@ -231,19 +231,110 @@ class LanguageDetailWindow:
     
     def _create_widgets(self):
         """Create the UI widgets"""
-        # Main frame with scrollbar
-        main_frame = tk.Frame(self.window, bg="#f0f0f0")
-        main_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+        # Create scrollable main frame
+        canvas = tk.Canvas(self.window, bg="#f0f0f0")
+        scrollbar = tk.Scrollbar(self.window, orient="vertical", command=canvas.yview)
+        scrollable_frame = tk.Frame(canvas, bg="#f0f0f0")
+        
+        scrollable_frame.bind(
+            "<Configure>",
+            lambda e: canvas.configure(scrollregion=canvas.bbox("all"))
+        )
+        
+        canvas.create_window((0, 0), window=scrollable_frame, anchor="nw")
+        canvas.configure(yscrollcommand=scrollbar.set)
+        
+        canvas.pack(side="left", fill="both", expand=True, padx=10, pady=10)
+        scrollbar.pack(side="right", fill="y")
         
         # Title
-        title_label = tk.Label(main_frame, text=self.language.name, 
-                              font=("Arial", 18, "bold"), bg="#f0f0f0")
-        title_label.pack(pady=(0, 10))
+        title_label = tk.Label(scrollable_frame, text=self.language.name, 
+                              font=("Arial", 18, "bold"), bg="#f0f0f0", fg="#333")
+        title_label.pack(pady=(0, 20))
         
-        # Placeholder for now - will implement details in next tasks
-        placeholder_label = tk.Label(main_frame, text="Language details will be displayed here", 
-                                   font=("Arial", 12), bg="#f0f0f0")
-        placeholder_label.pack()
+        # Language Overview Section
+        self._create_overview_section(scrollable_frame)
+        
+        # Phonological System Section (placeholder for now)
+        phonology_frame = tk.LabelFrame(scrollable_frame, text="Phonological System", 
+                                      font=("Arial", 12, "bold"), bg="#f0f0f0", fg="#333")
+        phonology_frame.pack(fill="x", pady=(10, 0))
+        
+        phonology_placeholder = tk.Label(phonology_frame, text="Phoneme inventory will be displayed here", 
+                                        font=("Arial", 10), bg="#f0f0f0")
+        phonology_placeholder.pack(pady=10)
+        
+        # Vocabulary Section (placeholder for now)
+        vocab_frame = tk.LabelFrame(scrollable_frame, text="Vocabulary", 
+                                  font=("Arial", 12, "bold"), bg="#f0f0f0", fg="#333")
+        vocab_frame.pack(fill="x", pady=(10, 0))
+        
+        vocab_placeholder = tk.Label(vocab_frame, text="Searchable vocabulary will be displayed here", 
+                                    font=("Arial", 10), bg="#f0f0f0")
+        vocab_placeholder.pack(pady=10)
+    
+    def _create_overview_section(self, parent):
+        """Create the language overview section"""
+        overview_frame = tk.LabelFrame(parent, text="Language Overview", 
+                                     font=("Arial", 12, "bold"), bg="#f0f0f0", fg="#333")
+        overview_frame.pack(fill="x", pady=(0, 10))
+        
+        # Create a grid for the overview information
+        details_frame = tk.Frame(overview_frame, bg="#f0f0f0")
+        details_frame.pack(padx=10, pady=10, fill="x")
+        
+        # Language ID
+        tk.Label(details_frame, text="Language ID:", font=("Arial", 10, "bold"), 
+                bg="#f0f0f0", fg="#333").grid(row=0, column=0, sticky="w", padx=(0, 10))
+        tk.Label(details_frame, text=str(self.language.id), font=("Arial", 10), 
+                bg="#f0f0f0", fg="#666").grid(row=0, column=1, sticky="w")
+        
+        # Generation
+        tk.Label(details_frame, text="Generation:", font=("Arial", 10, "bold"), 
+                bg="#f0f0f0", fg="#333").grid(row=1, column=0, sticky="w", padx=(0, 10))
+        tk.Label(details_frame, text=str(self.language.generation), font=("Arial", 10), 
+                bg="#f0f0f0", fg="#666").grid(row=1, column=1, sticky="w")
+        
+        # Prestige
+        prestige_pct = f"{self.language.prestige:.1%}"
+        tk.Label(details_frame, text="Prestige:", font=("Arial", 10, "bold"), 
+                bg="#f0f0f0", fg="#333").grid(row=2, column=0, sticky="w", padx=(0, 10))
+        tk.Label(details_frame, text=prestige_pct, font=("Arial", 10), 
+                bg="#f0f0f0", fg="#666").grid(row=2, column=1, sticky="w")
+        
+        # Conservatism
+        conservatism_pct = f"{self.language.conservatism:.1%}"
+        tk.Label(details_frame, text="Conservatism:", font=("Arial", 10, "bold"), 
+                bg="#f0f0f0", fg="#333").grid(row=3, column=0, sticky="w", padx=(0, 10))
+        tk.Label(details_frame, text=conservatism_pct, font=("Arial", 10), 
+                bg="#f0f0f0", fg="#666").grid(row=3, column=1, sticky="w")
+        
+        # Phoneme count (with defensive fallback)
+        try:
+            phoneme_count = self.language.get_phoneme_count()
+        except AttributeError:
+            phoneme_count = len(getattr(self.language, 'phoneme_inventory', set()))
+        tk.Label(details_frame, text="Phonemes:", font=("Arial", 10, "bold"), 
+                bg="#f0f0f0", fg="#333").grid(row=4, column=0, sticky="w", padx=(0, 10))
+        tk.Label(details_frame, text=str(phoneme_count), font=("Arial", 10), 
+                bg="#f0f0f0", fg="#666").grid(row=4, column=1, sticky="w")
+        
+        # Vocabulary size (with defensive fallback)
+        try:
+            vocab_size = self.language.get_vocabulary_size()
+        except AttributeError:
+            vocab_size = len(getattr(self.language, 'lexicon', {}))
+        tk.Label(details_frame, text="Vocabulary Size:", font=("Arial", 10, "bold"), 
+                bg="#f0f0f0", fg="#333").grid(row=5, column=0, sticky="w", padx=(0, 10))
+        tk.Label(details_frame, text=str(vocab_size), font=("Arial", 10), 
+                bg="#f0f0f0", fg="#666").grid(row=5, column=1, sticky="w")
+        
+        # Parent language (if any)
+        if self.language.parent_id is not None:
+            tk.Label(details_frame, text="Parent Language ID:", font=("Arial", 10, "bold"), 
+                    bg="#f0f0f0", fg="#333").grid(row=6, column=0, sticky="w", padx=(0, 10))
+            tk.Label(details_frame, text=str(self.language.parent_id), font=("Arial", 10), 
+                    bg="#f0f0f0", fg="#666").grid(row=6, column=1, sticky="w")
 
 class LanguageEvolutionApp:
     """Main application class"""
