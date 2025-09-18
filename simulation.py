@@ -49,26 +49,78 @@ class LanguageEvolutionSimulation:
                     lang.lexicon[meaning] = starter_word_obj
     
     def _seed_distant_regions(self):
-        """Seed some distant communities with existing languages to improve connectivity"""
-        # Try to place additional speakers in distant locations
-        existing_languages = list(self.languages.values())
-        if not existing_languages:
-            return
-            
-        # Get communities that don't have languages yet
+        """Seed distant regions with new languages to ensure contiguity"""
         empty_communities = [c for c in self.world.communities if c.language_id == -1]
+        existing_languages = list(self.languages.values())
         
-        # Seed up to 3 additional distant communities
-        num_seeds = min(3, len(empty_communities), len(existing_languages))
-        if num_seeds > 0:
-            selected_communities = random.sample(empty_communities, num_seeds)
-            for i, community in enumerate(selected_communities):
-                # Assign to an existing language (cycling through them)
-                language = existing_languages[i % len(existing_languages)]
-                community.language_id = language.id
+        if not existing_languages or not empty_communities:
+            return
+        
+        # Group empty communities by connected components
+        empty_components = self._find_empty_components(empty_communities)
+        
+        # For each substantial component, create a new language or assign existing one
+        for component in empty_components:
+            if len(component) < 2:  # Skip tiny components
+                continue
                 
-                # Track language changes for contiguity
-                self.dirty_languages.add(language.id)
+            # Check if any component is adjacent to existing language speakers
+            adjacent_languages = set()
+            for comm in component:
+                for neighbor in self.world.get_neighbors(comm):
+                    if neighbor.language_id >= 0:
+                        adjacent_languages.add(neighbor.language_id)
+            
+            if adjacent_languages:
+                # Use the most common adjacent language
+                lang_counts = {}
+                for comm in component:
+                    for neighbor in self.world.get_neighbors(comm):
+                        if neighbor.language_id >= 0:
+                            lang_counts[neighbor.language_id] = lang_counts.get(neighbor.language_id, 0) + 1
+                
+                if lang_counts:
+                    best_lang_id = max(lang_counts, key=lang_counts.get)
+                    for comm in component:
+                        comm.language_id = best_lang_id
+                        self.dirty_languages.add(best_lang_id)
+            else:
+                # Create a new language for isolated component
+                base_language = random.choice(existing_languages)
+                new_language = base_language.branch_geographic()
+                self.languages[new_language.id] = new_language
+                
+                for comm in component:
+                    comm.language_id = new_language.id
+                    
+    def _find_empty_components(self, empty_communities: List[Community]) -> List[List[Community]]:
+        """Find connected components among empty communities"""
+        visited = set()
+        components = []
+        
+        for community in empty_communities:
+            if community in visited:
+                continue
+            
+            # Start a new component with BFS
+            component = []
+            queue = [community]
+            visited.add(community)
+            
+            while queue:
+                current = queue.pop(0)
+                component.append(current)
+                
+                # Add adjacent empty communities to the component
+                for neighbor in self.world.get_neighbors(current):
+                    if (neighbor not in visited and 
+                        neighbor in empty_communities):
+                        visited.add(neighbor)
+                        queue.append(neighbor)
+            
+            components.append(component)
+        
+        return components
     
     def step(self):
         """Execute one simulation step"""
