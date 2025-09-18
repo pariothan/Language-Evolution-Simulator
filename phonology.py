@@ -561,3 +561,308 @@ class PhonologicalGenerator:
                     i += 1
         
         return filtered_word
+
+
+# Dynamic phonological rule system
+import re
+from typing import Optional, Callable, Union
+
+@dataclass
+class PhonologicalRule:
+    """
+    A phonological rule that can transform phoneme sequences
+    Format: A → B / X _ Y (A becomes B in environment X_Y)
+    """
+    name: str
+    source: str  # source phoneme or pattern
+    target: str  # target phoneme or pattern  
+    left_context: str = ""   # left environment (X in X_Y)
+    right_context: str = ""  # right environment (Y in X_Y)
+    
+    # Rule metadata
+    productivity: float = 1.0  # How actively the rule applies (0.0-1.0)
+    strength: float = 1.0      # How strongly the rule applies when triggered
+    start_tick: int = 0        # When the rule became active
+    decay_rate: float = 0.0    # How quickly productivity decreases over time
+    
+    def __post_init__(self):
+        """Compile token-based patterns for efficient matching"""
+        # Compile source pattern
+        self.source_predicate = self._compile_token_pattern(self.source)
+        
+        # Compile context patterns
+        self.left_predicate = self._compile_context_pattern(self.left_context, is_left=True)
+        self.right_predicate = self._compile_context_pattern(self.right_context, is_left=False)
+        
+        # Parse target for feature-based transformations
+        self.target_type, self.target_data = self._parse_target(self.target)
+    
+    def _compile_token_pattern(self, pattern: str) -> Callable[[str], bool]:
+        """Convert pattern to token predicate function"""
+        if pattern in PHONEMES:
+            # Literal phoneme
+            return lambda p: p == pattern
+        elif pattern == "V":
+            # Any vowel
+            return lambda p: is_syllabic(p)
+        elif pattern == "C":
+            # Any consonant
+            return lambda p: not is_syllabic(p)
+        elif pattern.startswith("[") and pattern.endswith("]"):
+            # Feature class
+            feature_conditions = self._parse_feature_class(pattern)
+            return lambda p: self._matches_features(p, feature_conditions)
+        else:
+            # Fallback to literal
+            return lambda p: p == pattern
+    
+    def _compile_context_pattern(self, context: str, is_left: bool) -> Optional[Callable[[TypingList[str], int], bool]]:
+        """Convert context pattern to boundary checker"""
+        if not context:
+            return None
+        elif context == "#":
+            # Word boundary
+            if is_left:
+                return lambda word, pos: pos == 0
+            else:
+                return lambda word, pos: pos == len(word) - 1
+        else:
+            # Pattern context
+            pattern_pred = self._compile_token_pattern(context)
+            if is_left:
+                return lambda word, pos: pos > 0 and pattern_pred(word[pos - 1])
+            else:
+                return lambda word, pos: pos < len(word) - 1 and pattern_pred(word[pos + 1])
+    
+    def _parse_feature_class(self, feature_class: str) -> TypingList[Tuple[str, int]]:
+        """Parse feature class like [+voice,-nasal] into conditions"""
+        content = feature_class[1:-1]  # Remove [ ]
+        conditions = []
+        
+        # Split on commas for multiple features
+        parts = [part.strip() for part in content.split(",")]
+        
+        for part in parts:
+            if part.startswith("+"):
+                feature = part[1:]
+                value = 1
+            elif part.startswith("-"):
+                feature = part[1:]
+                value = -1
+            else:
+                feature = part
+                value = 1
+            
+            if feature in FEATURES:
+                conditions.append((feature, value))
+        
+        return conditions
+    
+    def _matches_features(self, phoneme: str, conditions: TypingList[Tuple[str, int]]) -> bool:
+        """Check if phoneme matches all feature conditions"""
+        if phoneme not in PHONEMES:
+            return False
+        
+        phoneme_features = PHONEMES[phoneme]
+        
+        for feature, value in conditions:
+            feature_idx = FEATURES.index(feature)
+            if phoneme_features[feature_idx] != value:
+                return False
+        
+        return True
+    
+    def _parse_target(self, target: str) -> Tuple[str, Any]:
+        """Parse target into type and data"""
+        if target in ["∅", "Ø", ""]:
+            return ("deletion", None)
+        elif target in PHONEMES:
+            return ("literal", target)
+        elif target.startswith("[") and target.endswith("]"):
+            # Feature modification like [+voice]
+            feature_changes = self._parse_feature_class(target)
+            return ("feature", feature_changes)
+        else:
+            # Fallback to literal
+            return ("literal", target)
+    
+    def apply(self, word: TypingList[str], tick: int = 0) -> TypingList[str]:
+        """Apply this rule to a word"""
+        # Check if rule is active
+        if not self.is_active(tick):
+            return word
+        
+        result = []
+        i = 0
+        
+        while i < len(word):
+            # Check if current position matches source pattern
+            if self.source_predicate(word[i]):
+                # Check context conditions
+                left_ok = self.left_predicate is None or self.left_predicate(word, i)
+                right_ok = self.right_predicate is None or self.right_predicate(word, i)
+                
+                if left_ok and right_ok:
+                    # Apply rule with probability
+                    if random.random() < self.productivity * self.strength:
+                        # Apply transformation
+                        transformed = self._apply_transformation(word[i])
+                        if transformed is not None:
+                            result.extend(transformed)
+                        # Skip the source phoneme
+                        i += 1
+                        continue
+            
+            # No transformation applied, keep original
+            result.append(word[i])
+            i += 1
+        
+        return result
+    
+    def _apply_transformation(self, source_phoneme: str) -> Optional[TypingList[str]]:
+        """Apply the transformation to a source phoneme"""
+        if self.target_type == "deletion":
+            return []  # Delete the phoneme
+        elif self.target_type == "literal":
+            return [self.target_data]
+        elif self.target_type == "feature":
+            # Apply feature changes and find nearest phoneme
+            if source_phoneme not in PHONEMES:
+                return [source_phoneme]  # Fallback
+            
+            source_features = PHONEMES[source_phoneme][:]
+            
+            # Apply feature changes
+            for feature, value in self.target_data:
+                feature_idx = FEATURES.index(feature)
+                source_features[feature_idx] = value
+            
+            # Find closest phoneme with these features
+            best_phoneme = source_phoneme
+            min_distance = float('inf')
+            
+            for phoneme, phoneme_features in PHONEMES.items():
+                distance = feature_distance(source_features, phoneme_features)
+                if distance < min_distance:
+                    min_distance = distance
+                    best_phoneme = phoneme
+            
+            return [best_phoneme]
+        else:
+            # Fallback
+            return [source_phoneme]
+    
+    def is_active(self, tick: int) -> bool:
+        """Check if rule is active at given time"""
+        if tick < self.start_tick:
+            return False
+        
+        # Apply decay
+        age = tick - self.start_tick
+        current_productivity = self.productivity * (1.0 - self.decay_rate * age)
+        return current_productivity > 0.01  # Minimum threshold
+    
+    def get_current_productivity(self, tick: int) -> float:
+        """Get current productivity considering decay"""
+        if tick < self.start_tick:
+            return 0.0
+        
+        age = tick - self.start_tick
+        current_productivity = self.productivity * (1.0 - self.decay_rate * age)
+        return max(0.0, current_productivity)
+
+
+@dataclass
+class PhonologicalRuleSet:
+    """Collection of phonological rules for a language"""
+    rules: TypingList[PhonologicalRule] = field(default_factory=list)
+    last_updated_tick: int = 0
+    version: int = 1  # Incremented when rules change
+    
+    def add_rule(self, rule: PhonologicalRule, tick: int = 0):
+        """Add a new rule to the set"""
+        rule.start_tick = tick
+        self.rules.append(rule)
+        self.last_updated_tick = tick
+        self.version += 1
+    
+    def remove_rule(self, rule_name: str, tick: int = 0) -> bool:
+        """Remove a rule by name"""
+        for i, rule in enumerate(self.rules):
+            if rule.name == rule_name:
+                del self.rules[i]
+                self.last_updated_tick = tick
+                self.version += 1
+                return True
+        return False
+    
+    def apply_rules(self, word: TypingList[str], tick: int = 0) -> TypingList[str]:
+        """Apply all active rules to a word in order"""
+        result = word.copy()
+        
+        # Apply rules in order
+        for rule in self.rules:
+            if rule.is_active(tick):
+                result = rule.apply(result, tick)
+        
+        return result
+    
+    def get_active_rules(self, tick: int = 0) -> TypingList[PhonologicalRule]:
+        """Get all currently active rules"""
+        return [rule for rule in self.rules if rule.is_active(tick)]
+    
+    def evolve(self, tick: int, conservatism: float = 0.5, contact_pressure: float = 0.0):
+        """Evolve the rule set over time"""
+        # Add new rules occasionally
+        if random.random() < (1.0 - conservatism) * 0.05:  # 5% base chance
+            new_rule = self._generate_random_rule(tick)
+            if new_rule:
+                self.add_rule(new_rule, tick)
+        
+        # Remove rules that have decayed too much
+        self.rules = [rule for rule in self.rules if rule.get_current_productivity(tick) > 0.001]
+        
+        # Update version if rules changed
+        if len(self.get_active_rules(tick)) != len(self.get_active_rules(tick - 1)):
+            self.version += 1
+    
+    def _generate_random_rule(self, tick: int) -> Optional[PhonologicalRule]:
+        """Generate a random phonological rule from common patterns"""
+        rule_templates = [
+            # Lenition rules
+            {"name": "stop_lenition", "source": "p", "target": "f", "context": "V_V"},
+            {"name": "stop_lenition", "source": "t", "target": "s", "context": "V_V"},
+            {"name": "stop_lenition", "source": "k", "target": "x", "context": "V_V"},
+            
+            # Voicing assimilation
+            {"name": "voicing_assimilation", "source": "t", "target": "d", "right_context": "[+voice]"},
+            {"name": "voicing_assimilation", "source": "p", "target": "b", "right_context": "[+voice]"},
+            {"name": "voicing_assimilation", "source": "k", "target": "g", "right_context": "[+voice]"},
+            
+            # Final devoicing
+            {"name": "final_devoicing", "source": "d", "target": "t", "right_context": "#"},
+            {"name": "final_devoicing", "source": "b", "target": "p", "right_context": "#"},
+            {"name": "final_devoicing", "source": "g", "target": "k", "right_context": "#"},
+            
+            # Vowel reduction
+            {"name": "vowel_reduction", "source": "a", "target": "ə", "left_context": "C", "right_context": "C"},
+            {"name": "vowel_reduction", "source": "o", "target": "ə", "left_context": "C", "right_context": "C"},
+            
+            # Palatalization
+            {"name": "palatalization", "source": "t", "target": "ʃ", "right_context": "i"},
+            {"name": "palatalization", "source": "k", "target": "ʃ", "right_context": "i"},
+        ]
+        
+        template = random.choice(rule_templates)
+        
+        return PhonologicalRule(
+            name=f"{template['name']}_{tick}",
+            source=template["source"],
+            target=template["target"],
+            left_context=template.get("left_context", ""),
+            right_context=template.get("right_context", ""),
+            productivity=random.uniform(0.3, 0.8),
+            strength=random.uniform(0.5, 1.0),
+            start_tick=tick,
+            decay_rate=random.uniform(0.0001, 0.001)  # Very slow decay
+        )
