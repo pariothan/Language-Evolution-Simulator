@@ -249,7 +249,9 @@ class LanguageRenderer:
         language_name = language.name if hasattr(language, 'name') and language.name else f"Lang{language.id}"
         # Use language ID for consistent coloring
         color_key = str(language.id)
-        display_text = language_name[:8] if len(language_name) <= 8 else language_name[:6] + ".."
+        # Strip apostrophes from display text
+        clean_name = language_name.replace("'", "")
+        display_text = clean_name[:8] if len(clean_name) <= 8 else clean_name[:6] + ".."
         return color_key, display_text
     
     def _get_vocabulary_item_info(self, language) -> Tuple[str, str]:
@@ -426,6 +428,22 @@ class LanguageRenderer:
         cw, ch = self.cell_w, self.cell_h
         line_color = "#000000"
         
+        def should_draw_boundary(community1, community2):
+            """Check if boundary should be drawn between two communities"""
+            if community1.language_id == community2.language_id:
+                return False
+            
+            # Get languages and compare names without apostrophes
+            lang1 = self.simulation.get_language_by_id(community1.language_id)
+            lang2 = self.simulation.get_language_by_id(community2.language_id)
+            
+            if lang1 and lang2:
+                name1 = lang1.name.replace("'", "") if hasattr(lang1, 'name') and lang1.name else f"Lang{lang1.id}"
+                name2 = lang2.name.replace("'", "") if hasattr(lang2, 'name') and lang2.name else f"Lang{lang2.id}"
+                return name1 != name2
+            
+            return True  # Draw boundary if we can't get language info
+        
         for y in range(H):
             for x in range(W):
                 community = self.world.get_community_at(x, y)
@@ -435,7 +453,7 @@ class LanguageRenderer:
                 # Check right neighbor
                 right_neighbor = self.world.get_community_at(x + 1, y)
                 if (right_neighbor is not None and 
-                    right_neighbor.language_id != community.language_id):
+                    should_draw_boundary(community, right_neighbor)):
                     X = (x + 1) * cw
                     self.canvas.create_line(X, y * ch, X, (y + 1) * ch, 
                                           fill=line_color, width=2)
@@ -443,7 +461,7 @@ class LanguageRenderer:
                 # Check bottom neighbor
                 bottom_neighbor = self.world.get_community_at(x, y + 1)
                 if (bottom_neighbor is not None and 
-                    bottom_neighbor.language_id != community.language_id):
+                    should_draw_boundary(community, bottom_neighbor)):
                     Y = (y + 1) * ch
                     self.canvas.create_line(x * cw, Y, (x + 1) * cw, Y, 
                                           fill=line_color, width=2)
