@@ -11,10 +11,12 @@ Preferred communication style: Simple, everyday language.
 ## Recent Changes
 
 **September 18, 2025:**
-- **FIXED**: Boundary rendering now displays clear 2px black lines between different language areas for crisp visual separation
-- **ENHANCED**: Text placement algorithm completely rewritten with 8-cell spacing (vs 4-cell), staggered rows, and intelligent border detection to eliminate text overlap while preserving readability
-- **IMPLEMENTED**: Phonological space optimization system that biases language mutations toward maximally distinct phoneme inventories using feature-distance dispersion metrics
-- **IMPROVED**: Language evolution now actively seeks phoneme combinations that maximize distinctiveness in phonological feature space (70% optimized additions, 80% optimized removals)
+- **COMPLETED**: Comprehensive 6-mode mapmode system allowing users to view linguistic landscapes through different perspectives: language names, vocabulary items, phonological rules, language families, phoneme counts, and speaker counts
+- **IMPLEMENTED**: Interactive mapmode controls with M key to cycle viewing modes and V key to cycle vocabulary words, all with proper redraw triggering
+- **ENHANCED**: Advanced color mapping systems with hash-based colors for categorical modes, gradient colors for numeric modes, and phoneme-based colors for vocabulary visualization
+- **FIXED**: Language family ancestry tracking now traces to root ancestors rather than immediate parents, providing true family groupings across generations
+- **OPTIMIZED**: Numeric gradient calculations pre-computed for consistent scaling and improved rendering performance
+- **RESOLVED**: All visualization issues including boundary rendering (2px black lines), text placement (8-cell spacing), and phonological space optimization for maximum language distinctiveness
 
 ## System Architecture
 
