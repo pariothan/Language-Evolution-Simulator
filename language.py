@@ -201,6 +201,40 @@ class Language:
                     if candidates:
                         self.phoneme_inventory.remove(random.choice(candidates))
         
+        # Chance to substitute phonemes (following feature similarity rules)
+        if random.random() < 0.10:  # 10% chance for substitution
+            if len(self.phoneme_inventory) > 3:
+                # Choose a phoneme to replace
+                old_phoneme = random.choice(list(self.phoneme_inventory))
+                
+                # Don't substitute if it would violate vowel constraints
+                vowels_in_inv = [p for p in self.phoneme_inventory if is_syllabic(p)]
+                if is_syllabic(old_phoneme) and len(vowels_in_inv) <= 3:
+                    pass  # Skip substitution to preserve vowels
+                else:
+                    # Find suitable replacement using mutation weights
+                    available_phonemes = set(INVENTORY) - self.phoneme_inventory
+                    if available_phonemes and old_phoneme in IDX:
+                        old_idx = IDX[old_phoneme]
+                        
+                        # Use mutation weights to bias toward similar phonemes
+                        candidates = []
+                        weights = []
+                        for candidate in available_phonemes:
+                            if candidate in IDX:
+                                # Preserve vowel/consonant type preference
+                                if is_syllabic(old_phoneme) == is_syllabic(candidate):
+                                    candidate_idx = IDX[candidate]
+                                    weight = self.mut_weights[old_idx][candidate_idx]
+                                    candidates.append(candidate)
+                                    weights.append(weight)
+                        
+                        if candidates and weights:
+                            # Choose replacement based on feature similarity
+                            new_phoneme = random.choices(candidates, weights=weights, k=1)[0]
+                            self.phoneme_inventory.remove(old_phoneme)
+                            self.phoneme_inventory.add(new_phoneme)
+        
         # Update phonological generator after inventory changes
         self.phonological_generator = PhonologicalGenerator(
             self.phoneme_inventory, self.phonotactic_constraints)
