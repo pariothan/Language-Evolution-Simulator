@@ -325,6 +325,22 @@ def is_fricative(phon: str) -> bool:
             PHONEMES[phon][consonantal_idx] > 0 and 
             PHONEMES[phon][sonorant_idx] <= 0)
 
+def is_obstruent(phon: str) -> bool:
+    """Check if phoneme is an obstruent (stop or fricative)"""
+    if phon not in PHONEMES:
+        return False
+    consonantal_idx = FEATURES.index("consonantal")
+    sonorant_idx = FEATURES.index("sonorant")
+    return (PHONEMES[phon][consonantal_idx] > 0 and 
+            PHONEMES[phon][sonorant_idx] <= 0)
+
+def is_sonorant(phon: str) -> bool:
+    """Check if phoneme is a sonorant"""
+    if phon not in PHONEMES:
+        return False
+    sonorant_idx = FEATURES.index("sonorant")
+    return PHONEMES[phon][sonorant_idx] > 0
+
 class PhonologicalGenerator:
     """Generates words according to phonotactic constraints"""
     
@@ -608,6 +624,12 @@ class PhonologicalRule:
         elif pattern == "C":
             # Any consonant
             return lambda p: not is_syllabic(p)
+        elif pattern == "[obstruent]":
+            # Any obstruent
+            return lambda p: is_obstruent(p)
+        elif pattern == "[sonorant]":
+            # Any sonorant
+            return lambda p: is_sonorant(p)
         elif pattern.startswith("[") and pattern.endswith("]"):
             # Feature class
             feature_conditions = self._parse_feature_class(pattern)
@@ -672,7 +694,7 @@ class PhonologicalRule:
         
         return True
     
-    def _parse_target(self, target: str) -> Tuple[str, Any]:
+    def _parse_target(self, target: str) -> Tuple[str, Union[str, TypingList[Tuple[str, int]], None]]:
         """Parse target into type and data"""
         if target in ["∅", "Ø", ""]:
             return ("deletion", None)
@@ -707,8 +729,7 @@ class PhonologicalRule:
                     if random.random() < self.productivity * self.strength:
                         # Apply transformation
                         transformed = self._apply_transformation(word[i])
-                        if transformed is not None:
-                            result.extend(transformed)
+                        result.extend(transformed)
                         # Skip the source phoneme
                         i += 1
                         continue
@@ -719,23 +740,30 @@ class PhonologicalRule:
         
         return result
     
-    def _apply_transformation(self, source_phoneme: str) -> Optional[TypingList[str]]:
+    def _apply_transformation(self, source_phoneme: str) -> TypingList[str]:
         """Apply the transformation to a source phoneme"""
         if self.target_type == "deletion":
             return []  # Delete the phoneme
         elif self.target_type == "literal":
-            return [self.target_data]
+            if isinstance(self.target_data, str):
+                return [self.target_data]
+            else:
+                return [source_phoneme]  # Fallback
         elif self.target_type == "feature":
             # Apply feature changes and find nearest phoneme
             if source_phoneme not in PHONEMES:
+                return [source_phoneme]  # Fallback
+            
+            if not isinstance(self.target_data, list):
                 return [source_phoneme]  # Fallback
             
             source_features = PHONEMES[source_phoneme][:]
             
             # Apply feature changes
             for feature, value in self.target_data:
-                feature_idx = FEATURES.index(feature)
-                source_features[feature_idx] = value
+                if feature in FEATURES:
+                    feature_idx = FEATURES.index(feature)
+                    source_features[feature_idx] = value
             
             # Find closest phoneme with these features
             best_phoneme = source_phoneme
@@ -830,27 +858,32 @@ class PhonologicalRuleSet:
         """Generate a random phonological rule from common patterns"""
         rule_templates = [
             # Lenition rules
-            {"name": "stop_lenition", "source": "p", "target": "f", "context": "V_V"},
-            {"name": "stop_lenition", "source": "t", "target": "s", "context": "V_V"},
-            {"name": "stop_lenition", "source": "k", "target": "x", "context": "V_V"},
+            {"name": "stop_lenition", "source": "p", "target": "f", "left_context": "V", "right_context": "V"},
+            {"name": "stop_lenition", "source": "t", "target": "s", "left_context": "V", "right_context": "V"},
+            {"name": "stop_lenition", "source": "k", "target": "x", "left_context": "V", "right_context": "V"},
             
-            # Voicing assimilation
-            {"name": "voicing_assimilation", "source": "t", "target": "d", "right_context": "[+voice]"},
-            {"name": "voicing_assimilation", "source": "p", "target": "b", "right_context": "[+voice]"},
-            {"name": "voicing_assimilation", "source": "k", "target": "g", "right_context": "[+voice]"},
+            # Voicing assimilation (obstruents only)
+            {"name": "voicing_assimilation", "source": "[-voice,+consonantal,-sonorant]", "target": "[+voice]", "right_context": "[+voice]"},
             
-            # Final devoicing
-            {"name": "final_devoicing", "source": "d", "target": "t", "right_context": "#"},
-            {"name": "final_devoicing", "source": "b", "target": "p", "right_context": "#"},
-            {"name": "final_devoicing", "source": "g", "target": "k", "right_context": "#"},
+            # Final devoicing (obstruents only)
+            {"name": "final_devoicing", "source": "[+voice,+consonantal,-sonorant]", "target": "[-voice]", "right_context": "#"},
             
-            # Vowel reduction
+            # Vowel reduction in unstressed positions
             {"name": "vowel_reduction", "source": "a", "target": "ə", "left_context": "C", "right_context": "C"},
             {"name": "vowel_reduction", "source": "o", "target": "ə", "left_context": "C", "right_context": "C"},
             
-            # Palatalization
+            # Palatalization before front vowels
             {"name": "palatalization", "source": "t", "target": "ʃ", "right_context": "i"},
             {"name": "palatalization", "source": "k", "target": "ʃ", "right_context": "i"},
+            
+            # Cluster simplification
+            {"name": "cluster_simplification", "source": "t", "target": "∅", "left_context": "s", "right_context": "C"},
+            
+            # Vowel deletion in weak positions (simplified - single consonant context)
+            {"name": "syncope", "source": "V", "target": "∅", "left_context": "C", "right_context": "C"},
+            
+            # Liquid deletion (not metathesis)
+            {"name": "liquid_deletion", "source": "r", "target": "∅", "left_context": "V", "right_context": "C"},
         ]
         
         template = random.choice(rule_templates)
@@ -866,3 +899,179 @@ class PhonologicalRuleSet:
             start_tick=tick,
             decay_rate=random.uniform(0.0001, 0.001)  # Very slow decay
         )
+
+
+# Syllabification and phonotactic repair utilities
+def syllabify_word(word: TypingList[str], constraints: PhonotacticConstraints) -> TypingList[TypingList[str]]:
+    """Break word into syllables according to constraints"""
+    if not word:
+        return []
+    
+    syllables = []
+    current_syllable = []
+    
+    i = 0
+    while i < len(word):
+        if is_syllabic(word[i]):
+            # Found vowel - start new syllable or continue current one
+            current_syllable.append(word[i])
+            i += 1
+            
+            # Collect any following consonants
+            consonants = []
+            while i < len(word) and not is_syllabic(word[i]):
+                consonants.append(word[i])
+                i += 1
+            
+            if i >= len(word):
+                # End of word - all consonants go to current syllable
+                current_syllable.extend(consonants)
+            else:
+                # More vowels ahead - distribute consonants
+                if len(consonants) == 0:
+                    # No consonants to distribute
+                    pass
+                elif len(consonants) == 1:
+                    # Single consonant - goes to next syllable as onset
+                    syllables.append(current_syllable)
+                    current_syllable = consonants
+                else:
+                    # Multiple consonants - split according to constraints
+                    split_point = _find_syllable_boundary(consonants, constraints)
+                    current_syllable.extend(consonants[:split_point])
+                    syllables.append(current_syllable)
+                    current_syllable = consonants[split_point:]
+        else:
+            # Consonant without preceding vowel
+            current_syllable.append(word[i])
+            i += 1
+    
+    if current_syllable:
+        syllables.append(current_syllable)
+    
+    return syllables
+
+
+def _find_syllable_boundary(consonants: TypingList[str], constraints: PhonotacticConstraints) -> int:
+    """Find where to split consonant cluster between syllables"""
+    if len(consonants) <= 1:
+        return 0
+    
+    # Try different split points and pick the best one
+    best_split = 1  # Default: first consonant goes to coda, rest to onset
+    
+    for split in range(1, len(consonants)):
+        coda_part = consonants[:split]
+        onset_part = consonants[split:]
+        
+        # Check if this split creates valid coda and onset
+        coda_valid = _is_valid_coda(coda_part, constraints)
+        onset_valid = _is_valid_onset(onset_part, constraints)
+        
+        if coda_valid and onset_valid:
+            best_split = split
+            break
+    
+    return best_split
+
+
+def _is_valid_coda(coda: TypingList[str], constraints: PhonotacticConstraints) -> bool:
+    """Check if consonant sequence can form a valid coda"""
+    if len(coda) == 1:
+        return coda[0] in constraints.allowed_codas
+    elif len(coda) == 2:
+        return tuple(coda) in constraints.coda_clusters.allowed_combinations
+    else:
+        return False
+
+
+def _is_valid_onset(onset: TypingList[str], constraints: PhonotacticConstraints) -> bool:
+    """Check if consonant sequence can form a valid onset"""
+    if len(onset) == 1:
+        return True  # Single consonants are generally allowed as onsets
+    elif len(onset) == 2:
+        return tuple(onset) in constraints.onset_clusters.allowed_combinations
+    else:
+        return False
+
+
+def repair_phonotactics(word: TypingList[str], constraints: PhonotacticConstraints, 
+                       epenthetic_vowel: str = "ə") -> TypingList[str]:
+    """Repair phonotactic violations in a word"""
+    if not word:
+        return word
+    
+    # First, syllabify the word
+    syllables = syllabify_word(word, constraints)
+    
+    # Repair each syllable
+    repaired_syllables = []
+    for syllable in syllables:
+        repaired = _repair_syllable(syllable, constraints, epenthetic_vowel)
+        repaired_syllables.append(repaired)
+    
+    # Flatten back to word
+    result = []
+    for syllable in repaired_syllables:
+        result.extend(syllable)
+    
+    return result
+
+
+def _repair_syllable(syllable: TypingList[str], constraints: PhonotacticConstraints, 
+                    epenthetic_vowel: str) -> TypingList[str]:
+    """Repair phonotactic violations in a single syllable"""
+    if not syllable:
+        return syllable
+    
+    result = syllable[:]
+    
+    # Find vowel nucleus
+    vowel_pos = -1
+    for i, phone in enumerate(result):
+        if is_syllabic(phone):
+            vowel_pos = i
+            break
+    
+    if vowel_pos == -1:
+        # No vowel - add epenthetic vowel
+        result.insert(len(result) // 2, epenthetic_vowel)
+        vowel_pos = len(result) // 2
+    
+    # Check onset cluster
+    onset = result[:vowel_pos]
+    if len(onset) > 2:
+        # Too many onset consonants - use epenthesis to break cluster
+        new_onset = onset[:1]  # Keep only first consonant
+        remaining = onset[1:]
+        # Insert epenthetic vowels
+        for i, cons in enumerate(remaining):
+            new_onset.extend([epenthetic_vowel, cons])
+        result = new_onset + result[vowel_pos:]
+        vowel_pos = len(new_onset) - 1
+    elif len(onset) == 2:
+        # Check if cluster is allowed
+        if tuple(onset) not in constraints.onset_clusters.allowed_combinations:
+            # Break cluster with epenthesis
+            result = [onset[0], epenthetic_vowel, onset[1]] + result[vowel_pos:]
+            vowel_pos = 2
+    
+    # Check coda
+    coda = result[vowel_pos + 1:]
+    if coda:
+        # Remove forbidden coda consonants
+        valid_coda = []
+        for cons in coda:
+            if cons in constraints.allowed_codas:
+                valid_coda.append(cons)
+        
+        # Check cluster validity
+        if len(valid_coda) > 2:
+            valid_coda = valid_coda[:2]  # Limit coda size
+        elif len(valid_coda) == 2:
+            if tuple(valid_coda) not in constraints.coda_clusters.allowed_combinations:
+                valid_coda = valid_coda[:1]  # Keep only first consonant
+        
+        result = result[:vowel_pos + 1] + valid_coda
+    
+    return result
