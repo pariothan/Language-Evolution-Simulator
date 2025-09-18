@@ -201,36 +201,50 @@ class Language:
                     if candidates:
                         self.phoneme_inventory.remove(random.choice(candidates))
         
-        # Chance to substitute phonemes (following feature similarity rules)
+        # Chance to substitute phonemes (biased toward full phonemic space utilization)
         if random.random() < 0.10:  # 10% chance for substitution
             if len(self.phoneme_inventory) > 3:
-                # Choose a phoneme to replace
-                old_phoneme = random.choice(list(self.phoneme_inventory))
+                # Choose a phoneme to replace (bias toward removing less optimal ones)
+                old_phoneme = self._find_suboptimal_phoneme_for_substitution()
+                if not old_phoneme:
+                    old_phoneme = random.choice(list(self.phoneme_inventory))
                 
                 # Don't substitute if it would violate vowel constraints
                 vowels_in_inv = [p for p in self.phoneme_inventory if is_syllabic(p)]
                 if is_syllabic(old_phoneme) and len(vowels_in_inv) <= 3:
                     pass  # Skip substitution to preserve vowels
                 else:
-                    # Find suitable replacement using mutation weights
+                    # Find replacement that improves phonemic space utilization
                     available_phonemes = set(INVENTORY) - self.phoneme_inventory
                     if available_phonemes and old_phoneme in IDX:
-                        old_idx = IDX[old_phoneme]
+                        current_dispersion = self._calculate_inventory_dispersion(self.phoneme_inventory)
                         
-                        # Use mutation weights to bias toward similar phonemes
+                        # Evaluate candidates based on dispersion improvement + similarity
                         candidates = []
                         weights = []
+                        old_idx = IDX[old_phoneme]
+                        
                         for candidate in available_phonemes:
                             if candidate in IDX:
                                 # Preserve vowel/consonant type preference
                                 if is_syllabic(old_phoneme) == is_syllabic(candidate):
+                                    # Test inventory with substitution
+                                    test_inventory = (self.phoneme_inventory - {old_phoneme}) | {candidate}
+                                    new_dispersion = self._calculate_inventory_dispersion(test_inventory)
+                                    
+                                    # Weight combines dispersion improvement and feature similarity
+                                    dispersion_improvement = max(0, new_dispersion - current_dispersion)
                                     candidate_idx = IDX[candidate]
-                                    weight = self.mut_weights[old_idx][candidate_idx]
+                                    similarity_weight = self.mut_weights[old_idx][candidate_idx]
+                                    
+                                    # Bias heavily toward dispersion improvement (70%) with similarity consideration (30%)
+                                    combined_weight = (0.7 * dispersion_improvement + 0.3 * similarity_weight)
+                                    
                                     candidates.append(candidate)
-                                    weights.append(weight)
+                                    weights.append(combined_weight)
                         
-                        if candidates and weights:
-                            # Choose replacement based on feature similarity
+                        if candidates and weights and max(weights) > 0:
+                            # Choose replacement based on combined score
                             new_phoneme = random.choices(candidates, weights=weights, k=1)[0]
                             self.phoneme_inventory.remove(old_phoneme)
                             self.phoneme_inventory.add(new_phoneme)
