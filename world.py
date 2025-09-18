@@ -151,6 +151,41 @@ class World:
         """Get communities in random order"""
         return [self.communities[i] for i in self._perm]
     
+    def find_connected_components(self, language_id: int) -> List[List[Community]]:
+        """Find connected components of communities speaking the given language"""
+        # Get all communities speaking this language
+        speakers = [c for c in self.communities if c.language_id == language_id]
+        if not speakers:
+            return []
+        
+        # Track visited communities
+        visited = set()
+        components = []
+        
+        for speaker in speakers:
+            if speaker in visited:
+                continue
+                
+            # Start a new component with BFS
+            component = []
+            queue = [speaker]
+            visited.add(speaker)
+            
+            while queue:
+                current = queue.pop(0)
+                component.append(current)
+                
+                # Add adjacent speakers to the component
+                for neighbor in self.get_neighbors(current):
+                    if (neighbor not in visited and 
+                        neighbor.language_id == language_id):
+                        visited.add(neighbor)
+                        queue.append(neighbor)
+            
+            components.append(component)
+        
+        return components
+    
     def calculate_language_stats(self) -> dict:
         """Calculate statistics about language distribution"""
         lang_counts = {}
