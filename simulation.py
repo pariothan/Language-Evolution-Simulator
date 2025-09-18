@@ -3,7 +3,7 @@ Main simulation engine for language evolution and spread
 """
 
 import random
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Set, Optional, Tuple
 from collections import defaultdict
 
 from config import CONFIG
@@ -18,6 +18,9 @@ class LanguageEvolutionSimulation:
         self.world = world
         self.languages: Dict[int, Language] = {}
         self.tick_count = 0
+        
+        # Contiguity tracking
+        self.dirty_languages: Set[int] = set()
         
         # Initialize with starter languages
         self._initialize_languages()
@@ -63,6 +66,9 @@ class LanguageEvolutionSimulation:
                 # Assign to an existing language (cycling through them)
                 language = existing_languages[i % len(existing_languages)]
                 community.language_id = language.id
+                
+                # Track language changes for contiguity
+                self.dirty_languages.add(language.id)
     
     def step(self):
         """Execute one simulation step"""
@@ -107,6 +113,10 @@ class LanguageEvolutionSimulation:
             if random.random() < CONFIG.P_PRESTIGE_DRIFT:
                 speaker_count = len(self.world.get_communities_with_language(language.id))
                 language._drift_prestige(speaker_count)
+        
+        # Enforce language contiguity if enabled
+        if CONFIG.CONTIGUITY_STRICT and self.tick_count % CONFIG.CONTIGUITY_ENFORCE_INTERVAL == 0:
+            self._enforce_contiguity()
     
     def _apply_language_change(self, language: Language):
         """Apply internal language change"""
@@ -144,7 +154,10 @@ class LanguageEvolutionSimulation:
                 neighbor.language_id = source_community.language_id
                 
                 # If neighbor had a different language, it might be lost
+                # Track language changes for contiguity
+                self.dirty_languages.add(source_community.language_id)
                 if old_lang_id >= 0:
+                    self.dirty_languages.add(old_lang_id)
                     remaining_speakers = self.world.get_communities_with_language(old_lang_id)
                     if len(remaining_speakers) == 0:
                         # Language went extinct
@@ -197,6 +210,42 @@ class LanguageEvolutionSimulation:
         
         for comm in communities_to_split:
             comm.language_id = daughter.id
+        
+        # Track language changes for contiguity
+        self.dirty_languages.add(language.id)
+        self.dirty_languages.add(daughter.id)
+    
+    def _enforce_contiguity(self):
+        """Enforce language contiguity by splitting non-contiguous languages"""
+        # Work on a copy since we'll be modifying the dict
+        languages_to_check = list(self.dirty_languages)
+        self.dirty_languages.clear()
+        
+        for lang_id in languages_to_check:
+            if lang_id not in self.languages:
+                continue
+                
+            language = self.languages[lang_id]
+            components = self.world.find_connected_components(lang_id)
+            
+            if len(components) <= 1:
+                continue  # Language is contiguous or extinct
+            
+            # Keep the largest component as the original language
+            largest_component = max(components, key=len)
+            
+            # Create new languages for other components
+            for i, component in enumerate(components):
+                if component == largest_component:
+                    continue
+                
+                # Create a geographic branch
+                branch = language.branch_geographic()
+                self.languages[branch.id] = branch
+                
+                # Assign communities to the new language
+                for community in component:
+                    community.language_id = branch.id
     
     def _attempt_long_distance_spread(self, source_community: Community, language: Language):
         """Attempt long-distance spread to distant islands/regions"""
@@ -231,6 +280,11 @@ class LanguageEvolutionSimulation:
             # Long-distance language spread occurs
             old_lang_id = target.language_id
             target.language_id = language.id
+            
+            # Track language changes for contiguity
+            self.dirty_languages.add(language.id)
+            if old_lang_id >= 0:
+                self.dirty_languages.add(old_lang_id)
             
             # If target had a different language, it might be lost
             if old_lang_id >= 0:
