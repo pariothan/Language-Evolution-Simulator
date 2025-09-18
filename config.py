@@ -53,8 +53,8 @@ class CONFIG:
     CONTIGUITY_ENFORCE_INTERVAL = 100  # Check contiguity every N ticks
 
     # Phonological inventory drift parameters
-    P_PHONEME_ADD = 0.3  # Probability of adding phonemes to inventory
-    P_PHONEME_REMOVE = 0.3  # Probability of removing phonemes from inventory
+    P_PHONEME_ADD = 0.7  # Probability of adding phonemes to inventory
+    P_PHONEME_REMOVE = 0.7  # Probability of removing phonemes from inventory
     P_PHONEME_SUBSTITUTE = 0.5  # Probability of substituting phonemes in inventory
     MIN_PHONEME_INVENTORY_SIZE = 12  # Minimum inventory size before allowing removal
     MIN_VOWEL_COUNT = 3  # Minimum number of vowels to maintain
