@@ -74,7 +74,17 @@ class Language:
         # Language properties
         self.prestige = random.uniform(0.1, 0.9)
         self.conservatism = random.uniform(0.3, 0.8)  # resistance to change
-        self.name = self._generate_name()
+        
+        # Generate or inherit name
+        if parent is None:
+            self.name_word = self._generate_name_word()
+        else:
+            # Inherit name from parent (will evolve later)
+            self.name_word = Word(parent.name_word.form.copy(), "language_name", 
+                                parent.name_word.origin_lang_id, generation=parent.name_word.generation)
+        
+        # Geographic branching marker (for display only, not part of phonology)
+        self.geographic_branch_marker = ""
         
         # Evolution tracking
         self.parent_id = parent.id if parent else None
@@ -389,35 +399,37 @@ class Language:
         """Generate a phonologically valid word using constraints"""
         return self.phonological_generator.generate_word()
     
-    def _generate_name(self) -> str:
-        """Generate a name for this language"""
+    def _generate_name_word(self) -> Word:
+        """Generate a name word for this language"""
         name_form = self._generate_word()
-        name = "".join(name_form).title()
         
         # Fallback if name generation fails
-        if not name or len(name) < 2:
+        if not name_form or len(name_form) < 2:
             # Use a simple phoneme-based fallback
             vowels = [p for p in self.phoneme_inventory if is_syllabic(p)]
             consonants = [p for p in self.phoneme_inventory if not is_syllabic(p)]
             
             if vowels and consonants:
                 # Create a simple CV-CV pattern
-                c1 = random.choice(consonants)
-                v1 = random.choice(vowels)
-                c2 = random.choice(consonants)
-                v2 = random.choice(vowels)
-                name = f"{c1}{v1}{c2}{v2}".title()
+                name_form = [random.choice(consonants), random.choice(vowels),
+                           random.choice(consonants), random.choice(vowels)]
             elif vowels:
                 # Vowel-only fallback
-                name = "".join(random.choices(vowels, k=3)).title()
+                name_form = random.choices(vowels, k=3)
             elif consonants:
                 # Consonant-vowel fallback with default vowel
-                name = f"{random.choice(consonants)}a{random.choice(consonants)}a".title()
+                name_form = [random.choice(consonants), "a", random.choice(consonants), "a"]
             else:
                 # Ultimate fallback
-                name = f"Lang{self.id}"
+                name_form = list(f"Lang{self.id}")
         
-        return name
+        return Word(name_form, "language_name", self.id)
+    
+    @property
+    def name(self) -> str:
+        """Get the language name as a display string"""
+        base_name = "".join(self.name_word.form)
+        return base_name + self.geographic_branch_marker
     
     def _drift_prestige(self, speaker_count: int = 1):
         """Apply gradual prestige drift over time"""
@@ -605,7 +617,11 @@ class Language:
         # Copy language properties
         branch.prestige = self.prestige
         branch.conservatism = self.conservatism
-        branch.name = self.name + "'"  # Add apostrophe to distinguish
+        # Copy name word exactly (no phonological change for geographic branches)
+        branch.name_word = Word(self.name_word.form.copy(), "language_name", 
+                               self.name_word.origin_lang_id, generation=self.name_word.generation)
+        # Add geographic branch marker for display
+        branch.geographic_branch_marker = self.geographic_branch_marker + "'"
         
         # Set up family relationships
         branch.parent_id = self.id
@@ -617,6 +633,9 @@ class Language:
         
         # Copy phonological weights
         branch._update_phonological_weights()
+        
+        # Initialize fields that __init__ would normally set
+        branch.geographic_branch_marker = branch.geographic_branch_marker  # Already set above
         
         return branch
     
@@ -719,6 +738,9 @@ class Language:
         # Apply phonological changes to a sample of the lexicon
         self._apply_sound_changes(tick)
         
+        # Evolve the language name like vocabulary
+        self._evolve_name(tick)
+        
         # Evolve constraints based on contact and internal drift
         self._evolve_constraints(tick, contact_pressure)
         
@@ -760,6 +782,36 @@ class Language:
                     generation=word.generation + 1
                 )
                 self.lexicon[meaning] = evolved_word
+    
+    def _evolve_name(self, tick: int):
+        """Apply phonological evolution to the language name"""
+        if not hasattr(self, 'name_word') or not self.name_word:
+            return
+        
+        old_form = self.name_word.form[:]
+        
+        # Apply active phonological rules (like vocabulary words)
+        if self.phonological_rules.get_active_rules(tick):
+            new_form = self.phonological_rules.apply_rules(self.name_word.form, tick)
+            
+            if new_form != old_form:
+                # Repair phonotactic violations after sound changes
+                repaired_form = repair_phonotactics(
+                    new_form, self.phonotactic_constraints, self.epenthetic_vowel
+                )
+                
+                # Update the name word
+                self.name_word = Word(
+                    form=repaired_form,
+                    meaning="language_name",
+                    origin_lang_id=self.name_word.origin_lang_id,
+                    borrowed_from=self.name_word.borrowed_from,
+                    generation=self.name_word.generation + 1
+                )
+        
+        # Apply random mutations (like vocabulary words)
+        if random.random() < 0.05:  # 5% chance of random mutation per evolution cycle
+            self.mutate_word(self.name_word)
     
     def _evolve_constraints(self, tick: int, contact_pressure: float):
         """Evolve phonotactic constraints over time"""
