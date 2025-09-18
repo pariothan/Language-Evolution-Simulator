@@ -252,15 +252,31 @@ class LanguageEvolutionSimulation:
         if len(speakers) < 5:
             return
         
+        # Find connected components to choose a contiguous cluster
+        components = self.world.find_connected_components(language.id)
+        if len(components) <= 1:
+            return  # Already contiguous, can't split meaningfully
+        
+        # Choose a smaller component to split off (not the largest)
+        components.sort(key=len, reverse=True)
+        split_candidates = components[1:]  # All except the largest
+        
+        if not split_candidates:
+            return
+        
+        # Select a component to split off
+        component_to_split = random.choice(split_candidates)
+        
+        # Only proceed if the component is substantial enough
+        if len(component_to_split) < 2:
+            return
+        
         # Create daughter language
         daughter = language.split()
         self.languages[daughter.id] = daughter
         
-        # Assign some speakers to daughter language
-        split_size = random.randint(1, min(3, len(speakers) // 2))
-        communities_to_split = random.sample(speakers, split_size)
-        
-        for comm in communities_to_split:
+        # Assign the entire connected component to daughter language
+        for comm in component_to_split:
             comm.language_id = daughter.id
         
         # Track language changes for contiguity
