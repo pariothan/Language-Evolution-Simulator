@@ -93,16 +93,16 @@ class LanguageRenderer:
     def _get_font_for_cell(self) -> tkfont.Font:
         """Get appropriate font size for current cell size"""
         px = max(CONFIG.MIN_FONT_PX, 
-                min(CONFIG.MAX_FONT_PX, int(min(self.cell_w, self.cell_h) * 0.55)))
+                min(CONFIG.MAX_FONT_PX, int(min(self.cell_w, self.cell_h) * 0.4)))
         
         if px not in self.font_cache:
             try:
                 self.font_cache[px] = tkfont.Font(
                     family="Consolas" if tk.TkVersion >= 8.5 else "Courier", 
-                    size=px, weight="bold"
+                    size=px, weight="normal"
                 )
             except:
-                self.font_cache[px] = tkfont.Font(size=px, weight="bold")
+                self.font_cache[px] = tkfont.Font(size=px, weight="normal")
         
         return self.font_cache[px]
     
@@ -128,14 +128,21 @@ class LanguageRenderer:
                 if community.language_id >= 0:
                     language = self.simulation.get_language_by_id(community.language_id)
                     if language:
-                        # Get a sample word for coloring
+                        # Get a random word to display (not just for coloring)
                         sample_word = ""
+                        display_text = ""
                         if language.lexicon:
-                            sample_meaning = next(iter(language.lexicon))
-                            sample_word = language.lexicon[sample_meaning].string_form
+                            # Pick a random word from lexicon to display
+                            import random
+                            meanings = list(language.lexicon.keys())
+                            chosen_meaning = random.choice(meanings)
+                            word_obj = language.lexicon[chosen_meaning]
+                            sample_word = word_obj.string_form
+                            # Display the actual word, truncated if too long
+                            display_text = sample_word[:8] if len(sample_word) <= 8 else sample_word[:6] + ".."
                         
                         rgb = word_to_color_cached(sample_word)
-                        text = language.name[:4]  # Abbreviated name
+                        text = display_text
                     else:
                         rgb = (100, 100, 100)
                         text = "???"
