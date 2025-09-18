@@ -78,6 +78,9 @@ class LanguageRenderer:
         # Bind resize event
         self.canvas.bind("<Configure>", self._on_resize)
         
+        # Bind click event
+        self.canvas.bind("<Button-1>", self._on_click)
+        
         # Calculate initial cell size
         self.cell_w = max(1, CONFIG.CANVAS_W // max(1, world.width))
         self.cell_h = max(1, CONFIG.CANVAS_H // max(1, world.height))
@@ -182,6 +185,65 @@ class LanguageRenderer:
                     Y = (y + 1) * ch
                     self.canvas.create_line(x * cw, Y, (x + 1) * cw, Y, 
                                           fill=line_color, width=2)
+    
+    def _on_click(self, event):
+        """Handle mouse click on canvas"""
+        # Calculate which cell was clicked
+        grid_x = event.x // max(1, self.cell_w)
+        grid_y = event.y // max(1, self.cell_h)
+        
+        # Check bounds explicitly
+        if not (0 <= grid_x < self.world.width and 0 <= grid_y < self.world.height):
+            return
+        
+        # Get the community at that position
+        community = self.world.get_community_at(grid_x, grid_y)
+        if community is None or community.language_id < 0:
+            return
+        
+        # Get the language
+        language = self.simulation.get_language_by_id(community.language_id)
+        if language is None:
+            return
+        
+        # Open language detail window
+        LanguageDetailWindow(self.root, language)
+
+class LanguageDetailWindow:
+    """Window for displaying detailed language information"""
+    
+    def __init__(self, parent: tk.Tk, language):
+        from language import Language
+        self.language: Language = language
+        
+        # Create new window
+        self.window = tk.Toplevel(parent)
+        self.window.title(f"Language Details: {language.name}")
+        self.window.geometry("800x600")
+        self.window.configure(bg="#f0f0f0")
+        
+        # Make window modal
+        self.window.transient(parent)
+        self.window.grab_set()
+        
+        # Setup UI
+        self._create_widgets()
+    
+    def _create_widgets(self):
+        """Create the UI widgets"""
+        # Main frame with scrollbar
+        main_frame = tk.Frame(self.window, bg="#f0f0f0")
+        main_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+        
+        # Title
+        title_label = tk.Label(main_frame, text=self.language.name, 
+                              font=("Arial", 18, "bold"), bg="#f0f0f0")
+        title_label.pack(pady=(0, 10))
+        
+        # Placeholder for now - will implement details in next tasks
+        placeholder_label = tk.Label(main_frame, text="Language details will be displayed here", 
+                                   font=("Arial", 12), bg="#f0f0f0")
+        placeholder_label.pack()
 
 class LanguageEvolutionApp:
     """Main application class"""
