@@ -255,14 +255,8 @@ class LanguageDetailWindow:
         # Language Overview Section
         self._create_overview_section(scrollable_frame)
         
-        # Phonological System Section (placeholder for now)
-        phonology_frame = tk.LabelFrame(scrollable_frame, text="Phonological System", 
-                                      font=("Arial", 12, "bold"), bg="#f0f0f0", fg="#333")
-        phonology_frame.pack(fill="x", pady=(10, 0))
-        
-        phonology_placeholder = tk.Label(phonology_frame, text="Phoneme inventory will be displayed here", 
-                                        font=("Arial", 10), bg="#f0f0f0")
-        phonology_placeholder.pack(pady=10)
+        # Phonological System Section
+        self._create_phonology_section(scrollable_frame)
         
         # Vocabulary Section (placeholder for now)
         vocab_frame = tk.LabelFrame(scrollable_frame, text="Vocabulary", 
@@ -335,6 +329,96 @@ class LanguageDetailWindow:
                     bg="#f0f0f0", fg="#333").grid(row=6, column=0, sticky="w", padx=(0, 10))
             tk.Label(details_frame, text=str(self.language.parent_id), font=("Arial", 10), 
                     bg="#f0f0f0", fg="#666").grid(row=6, column=1, sticky="w")
+    
+    def _create_phonology_section(self, parent):
+        """Create the phonological system section"""
+        from phonology import is_syllabic
+        
+        phonology_frame = tk.LabelFrame(parent, text="Phonological System", 
+                                      font=("Arial", 12, "bold"), bg="#f0f0f0", fg="#333")
+        phonology_frame.pack(fill="x", pady=(10, 0))
+        
+        phonology_content = tk.Frame(phonology_frame, bg="#f0f0f0")
+        phonology_content.pack(padx=10, pady=10, fill="x")
+        
+        # Get phoneme inventory
+        phoneme_inventory = getattr(self.language, 'phoneme_inventory', set())
+        
+        if not phoneme_inventory:
+            no_phonemes_label = tk.Label(phonology_content, text="No phoneme inventory available", 
+                                       font=("Arial", 10), bg="#f0f0f0", fg="#666")
+            no_phonemes_label.pack()
+            return
+        
+        # Categorize phonemes with defensive handling
+        vowels = []
+        consonants = []
+        other = []
+        
+        for phoneme in sorted(phoneme_inventory):
+            try:
+                if is_syllabic(phoneme):
+                    vowels.append(phoneme)
+                else:
+                    consonants.append(phoneme)
+            except (KeyError, ValueError):
+                # Handle unknown phonemes
+                other.append(phoneme)
+        
+        # Display vowels
+        if vowels:
+            vowel_frame = tk.Frame(phonology_content, bg="#f0f0f0")
+            vowel_frame.pack(fill="x", pady=(0, 10))
+            
+            tk.Label(vowel_frame, text=f"Vowels ({len(vowels)}):", font=("Arial", 10, "bold"), 
+                    bg="#f0f0f0", fg="#333").pack(anchor="w")
+            
+            vowel_text = " ".join(vowels)
+            tk.Label(vowel_frame, text=vowel_text, font=("Arial", 10), 
+                    bg="#f0f0f0", fg="#666", wraplength=600, justify="left").pack(anchor="w", padx=(20, 0))
+        
+        # Display consonants
+        if consonants:
+            consonant_frame = tk.Frame(phonology_content, bg="#f0f0f0")
+            consonant_frame.pack(fill="x", pady=(0, 10))
+            
+            tk.Label(consonant_frame, text=f"Consonants ({len(consonants)}):", font=("Arial", 10, "bold"), 
+                    bg="#f0f0f0", fg="#333").pack(anchor="w")
+            
+            consonant_text = " ".join(consonants)
+            tk.Label(consonant_frame, text=consonant_text, font=("Arial", 10), 
+                    bg="#f0f0f0", fg="#666", wraplength=600, justify="left").pack(anchor="w", padx=(20, 0))
+        
+        # Display other/unknown phonemes if any
+        if other:
+            other_frame = tk.Frame(phonology_content, bg="#f0f0f0")
+            other_frame.pack(fill="x", pady=(0, 10))
+            
+            tk.Label(other_frame, text=f"Other ({len(other)}):", font=("Arial", 10, "bold"), 
+                    bg="#f0f0f0", fg="#333").pack(anchor="w")
+            
+            other_text = " ".join(other)
+            tk.Label(other_frame, text=other_text, font=("Arial", 10), 
+                    bg="#f0f0f0", fg="#666", wraplength=600, justify="left").pack(anchor="w", padx=(20, 0))
+        
+        # Total count
+        total_frame = tk.Frame(phonology_content, bg="#f0f0f0")
+        total_frame.pack(fill="x", pady=(10, 0))
+        
+        total_parts = []
+        if vowels:
+            total_parts.append(f"{len(vowels)} vowels")
+        if consonants:
+            total_parts.append(f"{len(consonants)} consonants")
+        if other:
+            total_parts.append(f"{len(other)} other")
+        
+        total_text = f"Total phonemes: {len(phoneme_inventory)}"
+        if total_parts:
+            total_text += f" ({', '.join(total_parts)})"
+        
+        tk.Label(total_frame, text=total_text, font=("Arial", 9, "italic"), 
+                bg="#f0f0f0", fg="#888").pack(anchor="w")
 
 class LanguageEvolutionApp:
     """Main application class"""
