@@ -41,7 +41,7 @@ class CONFIG:
     ADAPTATION_STRENGTH = 0.8
     
     # Display
-    DRAW_BOUNDARIES = False
+    DRAW_BOUNDARIES = True
     MAX_FONT_PX = 8
     MIN_FONT_PX = 3
     

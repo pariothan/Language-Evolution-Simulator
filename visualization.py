@@ -110,49 +110,47 @@ class LanguageRenderer:
         """Determine if this cell should show text based on its position in contiguous area"""
         W, H = self.world.width, self.world.height
         
-        # Always show text for single isolated cells
+        # Count same-language neighbors (4-connected only)
         neighbors_same = 0
-        neighbors_total = 0
+        for dx, dy in [(0, 1), (0, -1), (1, 0), (-1, 0)]:
+            nx, ny = x + dx, y + dy
+            if 0 <= nx < W and 0 <= ny < H:
+                neighbor = self.world.get_community_at(nx, ny)
+                if neighbor and neighbor.language_id == language_id:
+                    neighbors_same += 1
         
-        # Check all 8 neighbors
-        for dx in [-1, 0, 1]:
-            for dy in [-1, 0, 1]:
-                if dx == 0 and dy == 0:
-                    continue
-                    
-                nx, ny = x + dx, y + dy
-                if 0 <= nx < W and 0 <= ny < H:
-                    neighbor = self.world.get_community_at(nx, ny)
-                    neighbors_total += 1
-                    if neighbor and neighbor.language_id == language_id:
-                        neighbors_same += 1
-        
-        # If isolated or mostly isolated, always show text
+        # Always show text for completely isolated cells
+        if neighbors_same == 0:
+            return True
+            
+        # Show text for small clusters (1-2 neighbors)
         if neighbors_same <= 1:
             return True
             
-        # For larger contiguous areas, show text strategically
-        # Show text every few cells in a grid pattern
-        text_spacing = 4  # Show text every 4th cell
-        if (x % text_spacing == 1) and (y % text_spacing == 1):
+        # For larger areas, sparse grid pattern to avoid crowding
+        text_spacing = 8  # Much wider spacing
+        offset_x = (y % 2) * (text_spacing // 2)  # Stagger rows
+        if (x + offset_x) % text_spacing == 3 and y % text_spacing == 3:
             return True
             
-        # Show text at edges of contiguous areas
-        # Check if this cell is on the border of its language area
-        for dx in [-1, 0, 1]:
-            for dy in [-1, 0, 1]:
-                if dx == 0 and dy == 0:
-                    continue
-                    
-                nx, ny = x + dx, y + dy
-                if 0 <= nx < W and 0 <= ny < H:
-                    neighbor = self.world.get_community_at(nx, ny)
-                    if neighbor is None or neighbor.language_id != language_id:
-                        # This cell is on the border, show text
+        # Show text only at strict language borders (not map edges)
+        for dx, dy in [(0, 1), (0, -1), (1, 0), (-1, 0)]:
+            nx, ny = x + dx, y + dy
+            if 0 <= nx < W and 0 <= ny < H:
+                neighbor = self.world.get_community_at(nx, ny)
+                if neighbor is None or neighbor.language_id != language_id:
+                    # Language boundary - only show if it's a significant border
+                    border_count = 0
+                    for dx2, dy2 in [(0, 1), (0, -1), (1, 0), (-1, 0)]:
+                        nx2, ny2 = x + dx2, y + dy2
+                        if 0 <= nx2 < W and 0 <= ny2 < H:
+                            neighbor2 = self.world.get_community_at(nx2, ny2)
+                            if neighbor2 is None or neighbor2.language_id != language_id:
+                                border_count += 1
+                    # Only show text if this is a real border (2+ different neighbors)
+                    if border_count >= 2:
                         return True
-                else:
-                    # Edge of map counts as border
-                    return True
+                    break
         
         return False
     

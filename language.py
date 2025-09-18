@@ -111,21 +111,92 @@ class Language:
         constraint_func = random.choices(constraint_types, weights=weights, k=1)[0]
         return constraint_func()
     
-    def _drift_phonemes(self):
-        """Apply phonological drift when splitting from parent"""
-        # Small chance to lose or gain phonemes
-        if random.random() < 0.1:
-            available = set(INVENTORY) - self.phoneme_inventory
-            if available and random.random() < 0.5:
-                self.phoneme_inventory.add(random.choice(list(available)))
+    def _calculate_inventory_dispersion(self, inventory: set) -> float:
+        """Calculate how well dispersed phonemes are in feature space"""
+        if len(inventory) <= 1:
+            return 0.0
+            
+        total_distance = 0.0
+        count = 0
         
-        if random.random() < 0.05 and len(self.phoneme_inventory) > 10:
-            # Don't remove all vowels
-            vowels_in_inv = [p for p in self.phoneme_inventory if is_syllabic(p)]
-            if len(vowels_in_inv) > 2:
-                to_remove = random.choice(list(self.phoneme_inventory))
-                if not is_syllabic(to_remove) or len(vowels_in_inv) > 3:
-                    self.phoneme_inventory.remove(to_remove)
+        inventory_list = list(inventory)
+        for i, p1 in enumerate(inventory_list):
+            for j, p2 in enumerate(inventory_list[i+1:], i+1):
+                total_distance += self._feature_distance(p1, p2)
+                count += 1
+        
+        return total_distance / count if count > 0 else 0.0
+    
+    def _find_optimal_phoneme_to_add(self, current_inventory: set) -> str:
+        """Find phoneme that maximizes inventory dispersion when added"""
+        available = set(INVENTORY) - current_inventory
+        if not available:
+            return None
+            
+        best_phoneme = None
+        best_dispersion = -1.0
+        
+        for candidate in available:
+            test_inventory = current_inventory | {candidate}
+            dispersion = self._calculate_inventory_dispersion(test_inventory)
+            
+            if dispersion > best_dispersion:
+                best_dispersion = dispersion
+                best_phoneme = candidate
+        
+        return best_phoneme
+    
+    def _find_phoneme_to_remove(self, current_inventory: set) -> str:
+        """Find phoneme whose removal least impacts dispersion (or improves it)"""
+        if len(current_inventory) <= 3:
+            return None
+            
+        # Don't remove if it would leave too few vowels
+        vowels_in_inv = [p for p in current_inventory if is_syllabic(p)]
+        
+        best_phoneme = None
+        best_dispersion = -1.0
+        
+        for candidate in current_inventory:
+            # Preserve vowel minimum
+            if is_syllabic(candidate) and len(vowels_in_inv) <= 3:
+                continue
+                
+            test_inventory = current_inventory - {candidate}
+            dispersion = self._calculate_inventory_dispersion(test_inventory)
+            
+            if dispersion > best_dispersion:
+                best_dispersion = dispersion
+                best_phoneme = candidate
+        
+        return best_phoneme
+    
+    def _drift_phonemes(self):
+        """Apply phonological drift with bias toward maximal distinctiveness"""
+        # Chance to add phonemes (bias toward better dispersion)
+        if random.random() < 0.15:  # Increased probability for optimization
+            available = set(INVENTORY) - self.phoneme_inventory
+            if available:
+                if random.random() < 0.7:  # 70% chance to optimize
+                    optimal_phoneme = self._find_optimal_phoneme_to_add(self.phoneme_inventory)
+                    if optimal_phoneme:
+                        self.phoneme_inventory.add(optimal_phoneme)
+                else:  # 30% chance for random addition
+                    self.phoneme_inventory.add(random.choice(list(available)))
+        
+        # Chance to remove phonemes (bias toward keeping optimal dispersion)
+        if random.random() < 0.08 and len(self.phoneme_inventory) > 12:
+            if random.random() < 0.8:  # 80% chance to optimize removal
+                phoneme_to_remove = self._find_phoneme_to_remove(self.phoneme_inventory)
+                if phoneme_to_remove:
+                    self.phoneme_inventory.remove(phoneme_to_remove)
+            else:  # 20% chance for random removal
+                vowels_in_inv = [p for p in self.phoneme_inventory if is_syllabic(p)]
+                if len(vowels_in_inv) > 3:
+                    candidates = [p for p in self.phoneme_inventory 
+                                if not is_syllabic(p) or len(vowels_in_inv) > 4]
+                    if candidates:
+                        self.phoneme_inventory.remove(random.choice(candidates))
         
         # Update phonological generator after inventory changes
         self.phonological_generator = PhonologicalGenerator(
