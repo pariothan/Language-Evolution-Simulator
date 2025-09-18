@@ -258,14 +258,8 @@ class LanguageDetailWindow:
         # Phonological System Section
         self._create_phonology_section(scrollable_frame)
         
-        # Vocabulary Section (placeholder for now)
-        vocab_frame = tk.LabelFrame(scrollable_frame, text="Vocabulary", 
-                                  font=("Arial", 12, "bold"), bg="#f0f0f0", fg="#333")
-        vocab_frame.pack(fill="x", pady=(10, 0))
-        
-        vocab_placeholder = tk.Label(vocab_frame, text="Searchable vocabulary will be displayed here", 
-                                    font=("Arial", 10), bg="#f0f0f0")
-        vocab_placeholder.pack(pady=10)
+        # Vocabulary Section
+        self._create_vocabulary_section(scrollable_frame)
     
     def _create_overview_section(self, parent):
         """Create the language overview section"""
@@ -419,6 +413,109 @@ class LanguageDetailWindow:
         
         tk.Label(total_frame, text=total_text, font=("Arial", 9, "italic"), 
                 bg="#f0f0f0", fg="#888").pack(anchor="w")
+    
+    def _create_vocabulary_section(self, parent):
+        """Create the searchable vocabulary section"""
+        vocab_frame = tk.LabelFrame(parent, text="Vocabulary", 
+                                  font=("Arial", 12, "bold"), bg="#f0f0f0", fg="#333")
+        vocab_frame.pack(fill="x", pady=(10, 0))
+        
+        vocab_content = tk.Frame(vocab_frame, bg="#f0f0f0")
+        vocab_content.pack(padx=10, pady=10, fill="both", expand=True)
+        
+        # Get lexicon
+        lexicon = getattr(self.language, 'lexicon', {})
+        
+        if not lexicon:
+            no_vocab_label = tk.Label(vocab_content, text="No vocabulary available", 
+                                    font=("Arial", 10), bg="#f0f0f0", fg="#666")
+            no_vocab_label.pack()
+            return
+        
+        # Search frame
+        search_frame = tk.Frame(vocab_content, bg="#f0f0f0")
+        search_frame.pack(fill="x", pady=(0, 10))
+        
+        tk.Label(search_frame, text="Search:", font=("Arial", 10, "bold"), 
+                bg="#f0f0f0", fg="#333").pack(side="left")
+        
+        self.search_var = tk.StringVar()
+        self.search_var.trace("w", lambda name, index, mode: self._filter_vocabulary())
+        search_entry = tk.Entry(search_frame, textvariable=self.search_var, font=("Arial", 10))
+        search_entry.pack(side="left", padx=(10, 0), fill="x", expand=True)
+        
+        # Results frame with scrollbar
+        results_container = tk.Frame(vocab_content, bg="#f0f0f0")
+        results_container.pack(fill="both", expand=True)
+        
+        # Create scrollable text widget for vocabulary display
+        vocab_scroll = tk.Scrollbar(results_container)
+        vocab_scroll.pack(side="right", fill="y")
+        
+        self.vocab_text = tk.Text(results_container, height=15, font=("Consolas", 9), 
+                                bg="white", fg="#333", wrap="word", 
+                                yscrollcommand=vocab_scroll.set, state="disabled")
+        self.vocab_text.pack(side="left", fill="both", expand=True)
+        vocab_scroll.config(command=self.vocab_text.yview)
+        
+        # Store original lexicon for filtering
+        self.original_lexicon = lexicon
+        
+        # Display all vocabulary initially
+        self._display_vocabulary(lexicon)
+    
+    def _filter_vocabulary(self):
+        """Filter vocabulary based on search term"""
+        search_term = self.search_var.get().lower().strip()
+        
+        if not search_term:
+            # Show all vocabulary
+            filtered_lexicon = self.original_lexicon
+        else:
+            # Filter by meaning or word form
+            filtered_lexicon = {}
+            for meaning, word in self.original_lexicon.items():
+                word_form = word.string_form if hasattr(word, 'string_form') else str(word)
+                if (search_term in meaning.lower() or 
+                    search_term in word_form.lower()):
+                    filtered_lexicon[meaning] = word
+        
+        self._display_vocabulary(filtered_lexicon)
+    
+    def _display_vocabulary(self, lexicon_dict):
+        """Display the vocabulary in the text widget"""
+        self.vocab_text.config(state="normal")
+        self.vocab_text.delete("1.0", "end")
+        
+        if not lexicon_dict:
+            self.vocab_text.insert("end", "No matching vocabulary found.")
+        else:
+            # Sort by meaning for consistent display
+            sorted_items = sorted(lexicon_dict.items(), key=lambda x: x[0].lower())
+            
+            for i, (meaning, word) in enumerate(sorted_items):
+                # Get word form
+                word_form = word.string_form if hasattr(word, 'string_form') else str(word)
+                
+                # Format entry
+                entry = f"{meaning:<20} → {word_form}"
+                
+                # Add origin information if available
+                if hasattr(word, 'origin_lang_id') and hasattr(word, 'borrowed_from'):
+                    if word.borrowed_from is not None:
+                        entry += f"  (borrowed from lang {word.borrowed_from})"
+                    elif hasattr(word, 'generation') and word.generation > 0:
+                        entry += f"  (gen {word.generation})"
+                
+                self.vocab_text.insert("end", entry)
+                if i < len(sorted_items) - 1:
+                    self.vocab_text.insert("end", "\n")
+            
+            # Add summary
+            total_count = len(lexicon_dict)
+            self.vocab_text.insert("end", f"\n\nShowing {total_count} word(s)")
+        
+        self.vocab_text.config(state="disabled")
 
 class LanguageEvolutionApp:
     """Main application class"""
