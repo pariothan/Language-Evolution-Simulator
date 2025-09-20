@@ -17,7 +17,8 @@ class CONFIG:
     CANVAS_H = 900
 
     # Language evolution
-    STARTER_WORDS = [["k", "i", "t"]]
+    STARTER_WORDS = [["k", "i", "t"], ["b", "o", "k"], ["k", "a", "a", "p"],
+                     ["k", "i", "t"], ["k", "i", "t"]]
 
     # Probabilities
     P_MUTATE = 0.05
@@ -40,7 +41,7 @@ class CONFIG:
     ADAPTATION_STRENGTH = 0.8
 
     # Prestige drift parameters
-    PRESTIGE_DRIFT_MAGNITUDE = 0.008  # Maximum change per drift event
+    PRESTIGE_DRIFT_MAGNITUDE = 0.08  # Maximum change per drift event
     PRESTIGE_DRIFT_BIAS = 0.5  # Bias toward middle value (0.5)
     PRESTIGE_MIDDLE_BIAS_STRENGTH = 0.01  # Strength of pull toward middle value
 
